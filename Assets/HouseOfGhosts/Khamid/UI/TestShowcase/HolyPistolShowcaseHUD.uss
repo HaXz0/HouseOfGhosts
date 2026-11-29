@@ -1,0 +1,616 @@
+/* ============================================================================
+   Kamer vol spoken — Survival Horror Crimson × Gothic Filigree HUD (v2)
+   1:1 Unity 6.3 UI Toolkit translation of Figma Page 3 (NN0iUXc64gqkVQhz6BQP19)
+   ============================================================================ */
+
+:root {
+    --horror-panel-bg: rgba(19, 16, 24, 0.92);
+    --horror-btn-bg: rgba(28, 25, 36, 0.96);
+    --horror-btn-hover-bg: rgba(42, 34, 48, 0.98);
+    --horror-btn-active-bg: rgba(56, 17, 22, 0.97);
+    --horror-well-bg: rgba(13, 11, 17, 0.94);
+    --horror-border-dim: rgba(140, 35, 41, 0.48);
+    --horror-border-subtle: rgba(72, 58, 68, 0.60);
+    --horror-crimson: #C92A32;
+    --horror-crimson-bright: #E23B43;
+    --horror-rose-heading: #D48D8A;
+    --horror-bone-text: #EFEAE8;
+    --horror-ash-text: #988F96;
+    --horror-muted-text: #665E66;
+    --horror-rad-panel: 4px;
+    --horror-rad-btn: 4px;
+}
+
+.hud-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 24px 32px 26px 32px;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.is-hidden {
+    display: none;
+}
+
+/* ============================================================================
+   HORROR PANEL BASE + SHARP 12px CRIMSON CORNER L-BRACKETS (Ref #1)
+   ============================================================================ */
+.horror-panel {
+    background-color: var(--horror-panel-bg);
+    border-width: 1px;
+    border-color: var(--horror-border-dim);
+    border-radius: var(--horror-rad-panel);
+}
+
+.corner-tl, .corner-tr, .corner-bl, .corner-br {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border-color: rgba(188, 43, 50, 0.88);
+}
+
+.corner-tl { left: 1px;  top: 1px;    border-left-width: 1.5px;  border-top-width: 1.5px; }
+.corner-tr { right: 1px; top: 1px;    border-right-width: 1.5px; border-top-width: 1.5px; }
+.corner-bl { left: 1px;  bottom: 1px; border-left-width: 1.5px;  border-bottom-width: 1.5px; }
+.corner-br { right: 1px; bottom: 1px; border-right-width: 1.5px; border-bottom-width: 1.5px; }
+
+/* ============================================================================
+   ZONE A: TOP HEADER & TELEMETRY BAR
+   ============================================================================ */
+.top-bar {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    height: 46px;
+}
+
+.title-panel {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 20px 10px 18px;
+}
+
+.rec-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background-color: var(--horror-crimson-bright);
+    margin-right: 12px;
+}
+
+.rec-dot.is-paused {
+    background-color: #6E585A;
+}
+
+.brand-title {
+    color: var(--horror-bone-text);
+    font-size: 14px;
+    -unity-font-style: bold;
+    letter-spacing: 2.5px;
+    margin: 0;
+    padding: 0;
+}
+
+.brand-subtitle {
+    color: var(--horror-rose-heading);
+    font-size: 13px;
+    letter-spacing: 0.6px;
+    margin: 0;
+    padding: 0;
+}
+
+.timecode-label {
+    color: var(--horror-ash-text);
+    font-size: 12px;
+    letter-spacing: 1.4px;
+    min-width: 72px;
+    margin: 0;
+    padding: 0;
+}
+
+.timecode-label.is-paused {
+    color: var(--horror-crimson-bright);
+    -unity-font-style: bold;
+}
+
+.v-divider {
+    width: 1px;
+    height: 15px;
+    background-color: var(--horror-border-dim);
+    margin-left: 14px;
+    margin-right: 14px;
+}
+
+.v-divider-compact {
+    width: 1px;
+    height: 12px;
+    background-color: var(--horror-border-dim);
+    margin-left: 11px;
+    margin-right: 11px;
+}
+
+.top-right-cluster {
+    flex-direction: row;
+    align-items: center;
+}
+
+.status-panel {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 16px;
+    margin-right: 10px;
+}
+
+.status-cam {
+    color: var(--horror-bone-text);
+    font-size: 12px;
+    margin: 0;
+    padding: 0;
+}
+
+.status-spd {
+    color: var(--horror-rose-heading);
+    font-size: 12px;
+    -unity-font-style: bold;
+    margin: 0;
+    padding: 0;
+}
+
+.status-dist {
+    color: var(--horror-ash-text);
+    font-size: 12px;
+    margin: 0;
+    padding: 0;
+}
+
+.hide-btn {
+    height: 38px;
+    padding-left: 14px;
+    padding-right: 14px;
+}
+
+/* ============================================================================
+   ZONE B: LEFT SURVIVAL HORROR INSPECTOR PANEL
+   ============================================================================ */
+.middle-zone {
+    flex-grow: 1;
+    flex-direction: row;
+    align-items: flex-start;
+    padding-top: 20px;
+}
+
+.left-panel {
+    width: 316px;
+    padding: 18px 18px 20px 18px;
+    flex-direction: column;
+}
+
+/* Hero FIRE SHOT CTA (Ref #2 Glowing Crimson Mist + Symmetrical Gothic Filigree!) */
+.hero-fire-wrap {
+    width: 100%;
+    height: 52px;
+    justify-content: center;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.hero-fire-mist {
+    position: absolute;
+    left: -12px;
+    right: -12px;
+    top: -10px;
+    bottom: -10px;
+    background-image: url("Sprites/Tex_HorrorCrimsonMist.png");
+    -unity-background-scale-mode: stretch-to-fill;
+    opacity: 0.92;
+    transition-property: opacity, scale;
+    transition-duration: 0.14s;
+}
+
+.hero-fire-btn {
+    width: 100%;
+    height: 42px;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    background-color: rgba(20, 11, 14, 0.94);
+    border-width: 1px;
+    border-color: var(--horror-crimson);
+    border-radius: var(--horror-rad-btn);
+    margin: 0;
+    padding: 0;
+    transition-property: background-color, border-color, scale;
+    transition-duration: 0.1s;
+}
+
+.hero-fire-btn:hover {
+    background-color: rgba(58, 16, 22, 0.96);
+    border-color: var(--horror-crimson-bright);
+}
+
+.hero-fire-btn:active {
+    background-color: rgba(88, 22, 28, 0.98);
+    scale: 0.985 0.985;
+}
+
+.filigree-wing {
+    width: 36px;
+    height: 13px;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.filigree-left {
+    background-image: url("Sprites/Tex_HorrorFiligreeL.png");
+    margin-right: 10px;
+}
+
+.filigree-right {
+    background-image: url("Sprites/Tex_HorrorFiligreeR.png");
+    margin-left: 10px;
+}
+
+.hero-fire-label {
+    color: var(--horror-bone-text);
+    font-size: 14px;
+    -unity-font-style: bold;
+    letter-spacing: 3px;
+    margin: 0;
+    padding: 0;
+}
+
+.sub-fire-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 14px;
+}
+
+.space-hint {
+    color: var(--horror-muted-text);
+    font-size: 10px;
+    letter-spacing: 1px;
+    margin-left: 10px;
+}
+
+/* Section Headers (Ref #1 Warm Rose Title + Fading Crimson Rule) */
+.section-header {
+    flex-direction: column;
+    margin-top: 4px;
+    margin-bottom: 10px;
+}
+
+.section-title {
+    color: var(--horror-rose-heading);
+    font-size: 12px;
+    letter-spacing: 0.5px;
+    margin: 0 0 5px 0;
+    padding: 0;
+}
+
+.section-rule {
+    width: 100%;
+    height: 1px;
+    background-image: url("Sprites/Tex_HorrorRuleGrad.png");
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+/* Control Rows & Matte Horror Buttons */
+.control-row {
+    flex-direction: row;
+    margin-bottom: 8px;
+}
+
+.control-row-last {
+    margin-bottom: 14px;
+}
+
+.horror-btn {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 34px;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    background-color: var(--horror-btn-bg);
+    border-width: 1px;
+    border-color: var(--horror-border-subtle);
+    border-radius: var(--horror-rad-btn);
+    color: var(--horror-ash-text);
+    font-size: 11.5px;
+    margin: 0;
+    padding: 0 10px;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.1s;
+}
+
+.horror-btn:hover {
+    background-color: var(--horror-btn-hover-bg);
+    border-color: rgba(172, 46, 54, 0.72);
+    color: var(--horror-bone-text);
+}
+
+.horror-btn.is-active {
+    background-color: var(--horror-btn-active-bg);
+    border-color: var(--horror-crimson);
+    color: var(--horror-bone-text);
+    -unity-font-style: bold;
+}
+
+.btn-gap-right {
+    margin-right: 8px;
+}
+
+.toggle-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: var(--horror-muted-text);
+    margin-right: 7px;
+}
+
+.horror-btn.is-active .toggle-dot {
+    background-color: var(--horror-crimson-bright);
+}
+
+.btn-label {
+    color: var(--horror-ash-text);
+    font-size: 11.5px;
+    margin: 0;
+    padding: 0;
+}
+
+.horror-btn:hover .btn-label,
+.horror-btn.is-active .btn-label {
+    color: var(--horror-bone-text);
+}
+
+.horror-btn.is-active .btn-label {
+    -unity-font-style: bold;
+}
+
+/* Ghost Impact Sub-Layers Recessed Well */
+.layers-well {
+    flex-direction: row;
+    background-color: var(--horror-well-bg);
+    border-width: 1px;
+    border-color: var(--horror-border-subtle);
+    border-radius: var(--horror-rad-btn);
+    padding: 6px 8px;
+    margin-bottom: 12px;
+}
+
+.layer-chip {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 24px;
+    justify-content: center;
+    align-items: center;
+    background-color: var(--horror-btn-bg);
+    border-width: 1px;
+    border-color: var(--horror-border-subtle);
+    border-radius: 3px;
+    color: var(--horror-ash-text);
+    font-size: 10.5px;
+    margin: 0;
+    padding: 0 4px;
+}
+
+.layer-chip:hover {
+    border-color: rgba(172, 46, 54, 0.75);
+    color: var(--horror-bone-text);
+}
+
+.layer-chip.is-active {
+    background-color: var(--horror-btn-active-bg);
+    border-color: var(--horror-crimson);
+    color: var(--horror-bone-text);
+}
+
+.chip-gap-right {
+    margin-right: 6px;
+}
+
+/* ============================================================================
+   REF #1 SEGMENTED CRIMSON STATUS-BAR SLIDERS
+   ============================================================================ */
+.slider-block {
+    flex-direction: column;
+    margin-bottom: 12px;
+}
+
+.slider-header {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+}
+
+.slider-label {
+    color: var(--horror-rose-heading);
+    font-size: 11px;
+    margin: 0;
+    padding: 0;
+}
+
+.slider-value {
+    color: var(--horror-bone-text);
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    margin: 0;
+    padding: 0;
+}
+
+.status-slider-wrap {
+    width: 100%;
+    height: 14px;
+    justify-content: center;
+}
+
+.status-bar-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 2px;
+    height: 10px;
+    background-color: var(--horror-well-bg);
+    border-width: 1px;
+    border-color: var(--horror-border-subtle);
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.status-bar-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 40%;
+    background-image: url("Sprites/Tex_HorrorCrimsonBar.png");
+    -unity-background-scale-mode: stretch-to-fill;
+}
+
+.bar-tick {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background-color: rgba(0, 0, 0, 0.36);
+}
+
+.bar-tick-25 { left: 25%; }
+.bar-tick-50 { left: 50%; }
+.bar-tick-75 { left: 75%; }
+
+.horror-slider {
+    width: 100%;
+    height: 14px;
+    margin: 0;
+    padding: 0;
+}
+
+.horror-slider .unity-base-slider__input {
+    margin: 0;
+    padding: 0;
+}
+
+.horror-slider .unity-base-slider__tracker {
+    height: 10px;
+    margin-top: -5px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
+.horror-slider .unity-base-slider__dragger {
+    width: 5px;
+    height: 12px;
+    margin-top: -6px;
+    background-color: var(--horror-bone-text);
+    border-width: 0;
+    border-radius: 1px;
+}
+
+.horror-slider:hover .unity-base-slider__dragger {
+    background-color: #FFFFFF;
+}
+
+/* ============================================================================
+   ZONE C: FLOATING BOTTOM CAMERA & SLOW-MO BAR
+   ============================================================================ */
+.bottom-zone {
+    width: 100%;
+    flex-direction: column;
+    align-items: center;
+}
+
+.orbit-hint-row {
+    width: 100%;
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-bottom: 10px;
+}
+
+.orbit-hint {
+    color: var(--horror-muted-text);
+    font-size: 11px;
+    letter-spacing: 0.4px;
+    margin: 0;
+    padding: 0;
+}
+
+.bottom-bar {
+    flex-direction: row;
+    align-items: center;
+    padding: 10px 18px;
+}
+
+.bar-group-label {
+    color: var(--horror-rose-heading);
+    font-size: 11px;
+    margin: 0 8px 0 0;
+    padding: 0;
+}
+
+.horror-chip {
+    height: 28px;
+    padding: 0 11px;
+    margin: 0 5px 0 0;
+    justify-content: center;
+    align-items: center;
+    background-color: var(--horror-btn-bg);
+    border-width: 1px;
+    border-color: var(--horror-border-subtle);
+    border-radius: var(--horror-rad-btn);
+    color: var(--horror-ash-text);
+    font-size: 11px;
+    transition-property: background-color, border-color, color;
+    transition-duration: 0.1s;
+}
+
+.horror-chip:hover {
+    background-color: var(--horror-btn-hover-bg);
+    border-color: rgba(172, 46, 54, 0.72);
+    color: var(--horror-bone-text);
+}
+
+.horror-chip.is-active {
+    background-color: var(--horror-btn-active-bg);
+    border-color: var(--horror-crimson);
+    color: var(--horror-bone-text);
+    -unity-font-style: bold;
+}
+
+.horror-chip-last {
+    margin-right: 0;
+}
+
+.bottom-divider {
+    width: 1px;
+    height: 22px;
+    background-color: var(--horror-border-dim);
+    margin-left: 10px;
+    margin-right: 14px;
+}
+
+/* Collapsed Show HUD Pill */
+.collapsed-hud-btn {
+    position: absolute;
+    left: 24px;
+    top: 24px;
+    height: 36px;
+    padding: 0 16px;
+    background-color: var(--horror-panel-bg);
+    border-width: 1px;
+    border-color: var(--horror-crimson);
+    border-radius: var(--horror-rad-btn);
+    color: var(--horror-bone-text);
+    font-size: 11.5px;
+    letter-spacing: 0.6px;
+}
+
+.collapsed-hud-btn:hover {
+    background-color: var(--horror-btn-active-bg);
+}
