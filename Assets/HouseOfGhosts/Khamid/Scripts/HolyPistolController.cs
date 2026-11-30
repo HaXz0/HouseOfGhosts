@@ -656,6 +656,10 @@ public class HolyPistolController : MonoBehaviour
         if (col == null)
             return true;
 
+        // Ignore Layer 2 ("Ignore Raycast"), which Leo's runtime PhysicsHand rigidbody colliders use.
+        if (col.gameObject.layer == 2)
+            return true;
+
         if (m_SelfColliders != null)
         {
             for (int i = 0; i < m_SelfColliders.Length; i++)
@@ -666,6 +670,9 @@ public class HolyPistolController : MonoBehaviour
         }
 
         if (col.GetComponentInParent<HolyBulletPickup>() != null)
+            return true;
+
+        if (col.GetComponentInParent<CharacterController>() != null)
             return true;
 
         return false;

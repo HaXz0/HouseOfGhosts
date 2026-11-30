@@ -380,6 +380,10 @@ public class FlashlightCaptureDetector : MonoBehaviour
         if (col == null || IsSelfCollider(col))
             return true;
 
+        // Ignore Layer 2 ("Ignore Raycast"), which Leo's runtime PhysicsHand rigidbody colliders use.
+        if (col.gameObject.layer == 2)
+            return true;
+
         // Never let player-held gear, the Holy Pistol, bullet pickups, or the VR rig/hands block the flashlight beam or dust!
         if (col.GetComponentInParent<HolyPistolController>() != null)
             return true;

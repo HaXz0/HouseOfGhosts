@@ -129,13 +129,23 @@ public sealed class ArmsVRController : MonoBehaviour
 
     [Header("Arm Feel")]
     [Tooltip("How much the elbow follows the wrist's rotation (0 = body only, 1 = wrist only).")]
-    [SerializeField, Range(0f, 1f)] float wristDrivenElbow = 0.6f;
+    [SerializeField, Range(0f, 1f)] float wristDrivenElbow = 0.35f;
     [Tooltip("How far the elbow sits below the forearm, relative to the back of the hand.")]
     [SerializeField] float elbowDropBelowForearm = 0.12f;
     [Tooltip("Higher = hands follow the controllers more tightly. Lower = heavier arms.")]
-    [SerializeField, Range(5f, 60f)] float handPositionSharpness = 22f;
-    [SerializeField, Range(5f, 60f)] float handRotationSharpness = 16f;
-    [SerializeField, Range(2f, 40f)] float elbowSharpness = 10f;
+    [SerializeField, Range(5f, 60f)] float handPositionSharpness = 42f;
+    [SerializeField, Range(5f, 60f)] float handRotationSharpness = 36f;
+    [SerializeField, Range(2f, 40f)] float elbowSharpness = 14f;
+    [Tooltip("Fraction of wrist roll shared along the forearm bone to prevent candy-wrapper wrist pinching.")]
+    [SerializeField, Range(0f, 0.85f)] float forearmTwistShare = 0.55f;
+    [Tooltip("Maximum forearm roll angle (degrees) applied around the forearm axis.")]
+    [SerializeField, Range(0f, 110f)] float maxForearmTwistDegrees = 78f;
+    [Tooltip("How smoothly shoulders follow head/hand facing direction.")]
+    [SerializeField, Range(1f, 30f)] float shoulderYawSharpness = 7.5f;
+    [Tooltip("Head glance angle (degrees) allowed before shoulders begin turning.")]
+    [SerializeField, Range(0f, 45f)] float shoulderDeadzoneDegrees = 18f;
+    [Tooltip("Maximum angle (degrees) between head and shoulders before shoulders catch up immediately.")]
+    [SerializeField, Range(25f, 80f)] float maxNeckTurnDegrees = 48f;
 
     [Header("Hand Fit")]
     [Tooltip("Tilt of the hand relative to the controller grip pose, in degrees. Positive tilts the fingers down.")]
@@ -230,7 +240,10 @@ public sealed class ArmsVRController : MonoBehaviour
             CaptureFingerChains(rightHand, rightRig);
             baselineCaptured = true;
         }
-        bodyRotation = transform.rotation;
+        var initialForward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+        bodyRotation = initialForward.sqrMagnitude > 0.04f
+            ? Quaternion.LookRotation(initialForward.normalized, Vector3.up)
+            : transform.rotation;
         xrOrigin = head.GetComponentInParent<XROrigin>();
         playerHeight = LoadPlayerHeight();
         UpdateArmScalesFromHeight();
@@ -523,12 +536,7 @@ public sealed class ArmsVRController : MonoBehaviour
         if (!graph.IsValid())
             return;
 
-        var forward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-        if (forward.sqrMagnitude > 0.0001f)
-            bodyRotation = Quaternion.LookRotation(forward.normalized, Vector3.up);
-        transform.rotation = bodyRotation;
-        var scaledShoulderOffset = shoulderOffset * (playerHeight / k_ShoulderOffsetReferenceHeight);
-        transform.position = head.position + bodyRotation * scaledShoulderOffset - transform.TransformVector(shoulderCenterInModel);
+        UpdateBodyAndShoulders();
 
         UpdateTarget(leftController, leftTarget, leftRig, leftWristPositionOffset, k_LeftHandOrientation, leftWristRotationOffset, ref leftPose, ref hasLeftPose, ref leftConstraintWeight);
         UpdateTarget(rightController, rightTarget, rightRig, rightWristPositionOffset, k_RightHandOrientation, rightWristRotationOffset, ref rightPose, ref hasRightPose, ref rightConstraintWeight);
@@ -549,6 +557,91 @@ public sealed class ArmsVRController : MonoBehaviour
         UpdateFingers(rightRig, rightGripClip, 1);
         rigBuilder.SyncLayers();
         graph.Evaluate(Time.deltaTime);
+        ApplyForearmTwist(leftHand, leftConstraintWeight);
+        ApplyForearmTwist(rightHand, rightConstraintWeight);
+    }
+
+    void UpdateBodyAndShoulders()
+    {
+        var currentForward = bodyRotation * Vector3.forward;
+        var headForward = Vector3.ProjectOnPlane(head.forward, Vector3.up);
+        var hasValidHeadYaw = headForward.sqrMagnitude > 0.04f;
+        var headDir = hasValidHeadYaw ? headForward.normalized : currentForward;
+
+        var desiredDir = headDir;
+        if (hasLeftPose && hasRightPose && leftConstraintWeight > 0.25f && rightConstraintWeight > 0.25f)
+        {
+            var handMid = (leftTarget.position + rightTarget.position) * 0.5f;
+            var toHands = Vector3.ProjectOnPlane(handMid - head.position, Vector3.up);
+            if (toHands.sqrMagnitude > 0.04f)
+            {
+                var handsDir = toHands.normalized;
+                if (Vector3.Dot(headDir, handsDir) > 0.1f)
+                    desiredDir = Vector3.Slerp(headDir, handsDir, 0.35f).normalized;
+            }
+        }
+
+        if (hasValidHeadYaw)
+        {
+            var headYawDelta = Vector3.SignedAngle(currentForward, headDir, Vector3.up);
+            if (Mathf.Abs(headYawDelta) > maxNeckTurnDegrees)
+            {
+                var excess = headYawDelta - Mathf.Sign(headYawDelta) * maxNeckTurnDegrees;
+                bodyRotation = Quaternion.AngleAxis(excess, Vector3.up) * bodyRotation;
+                currentForward = bodyRotation * Vector3.forward;
+            }
+        }
+
+        var yawDelta = Vector3.SignedAngle(currentForward, desiredDir, Vector3.up);
+        if (Mathf.Abs(yawDelta) > shoulderDeadzoneDegrees)
+        {
+            var targetRotation = Quaternion.LookRotation(desiredDir, Vector3.up);
+            bodyRotation = Quaternion.Slerp(bodyRotation, targetRotation, SmoothingBlend(shoulderYawSharpness));
+        }
+
+        transform.rotation = bodyRotation;
+        var scaledShoulderOffset = shoulderOffset * (playerHeight / k_ShoulderOffsetReferenceHeight);
+        transform.position = head.position + bodyRotation * scaledShoulderOffset - transform.TransformVector(shoulderCenterInModel);
+    }
+
+    // Shares wrist roll smoothly along the forearm bone without altering world hand position or rotation.
+    void ApplyForearmTwist(Transform hand, float weight)
+    {
+        if (forearmTwistShare <= 0.001f || weight <= 0.01f || hand == null || hand.parent == null)
+            return;
+
+        var elbow = hand.parent;
+        var axis = hand.localPosition.sqrMagnitude > 1e-8f ? hand.localPosition.normalized : Vector3.up;
+        var localHandRot = hand.localRotation;
+        var qVec = new Vector3(localHandRot.x, localHandRot.y, localHandRot.z);
+        var proj = Vector3.Project(qVec, axis);
+        var twist = new Quaternion(proj.x, proj.y, proj.z, localHandRot.w);
+        var magSq = twist.x * twist.x + twist.y * twist.y + twist.z * twist.z + twist.w * twist.w;
+        if (magSq < 1e-6f)
+            return;
+
+        var invMag = 1f / Mathf.Sqrt(magSq);
+        twist.x *= invMag;
+        twist.y *= invMag;
+        twist.z *= invMag;
+        twist.w *= invMag;
+        if (twist.w < 0f)
+        {
+            twist.x = -twist.x;
+            twist.y = -twist.y;
+            twist.z = -twist.z;
+            twist.w = -twist.w;
+        }
+
+        var sinHalf = Vector3.Dot(new Vector3(twist.x, twist.y, twist.z), axis);
+        var twistDeg = 2f * Mathf.Atan2(sinHalf, twist.w) * Mathf.Rad2Deg;
+        var appliedDeg = Mathf.Clamp(twistDeg * forearmTwistShare, -maxForearmTwistDegrees, maxForearmTwistDegrees) * weight;
+        if (Mathf.Abs(appliedDeg) < 0.01f)
+            return;
+
+        var deltaTwist = Quaternion.AngleAxis(appliedDeg, axis);
+        elbow.localRotation = elbow.localRotation * deltaTwist;
+        hand.localRotation = Quaternion.Inverse(deltaTwist) * localHandRot;
     }
 
     // The pose is smoothed in the controllers' parent space (inside the XR Origin), so walking,
@@ -681,6 +774,8 @@ public sealed class ArmsVRController : MonoBehaviour
         // therefore swings the elbow outward, and rolling it up tucks the elbow in.
         var forearmDirection = target.rotation * Vector3.down;
         var belowForearm = target.rotation * Vector3.right * -side;
+        if (belowForearm.y > 0.15f)
+            belowForearm = Vector3.Slerp(belowForearm, Vector3.down, Mathf.InverseLerp(0.15f, 0.9f, belowForearm.y));
         var forearmLength = Vector3.Distance(hand.parent.position, hand.position);
         var wristHint = target.position + forearmDirection * forearmLength + belowForearm * elbowDropBelowForearm;
 
