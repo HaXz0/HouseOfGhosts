@@ -244,6 +244,13 @@ MonoBehaviour:
   hoverAmplitude: 0.022
   hoverFrequency: 2
   spinDegreesPerSecond: 55
+  idleGlowVfxPrefab: {fileID: 6754170751165335287, guid: 9d8d904340f96c943ad38bcde987180a, type: 3}
+  pickupBurstVfxPrefab: {fileID: 7322947750902148369, guid: 3e4df62e79aa6e94e8565143509fa24e, type: 3}
+  floorAlignLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  idleGlowFloorOffset: 0.02
+  pickupBurstLifetime: 2
   pickupHapticAmplitude: 0.35
   pickupHapticDuration: 0.08
   onBulletCollected:

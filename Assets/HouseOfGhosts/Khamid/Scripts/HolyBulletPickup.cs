@@ -51,6 +51,22 @@ public class HolyBulletPickup : MonoBehaviour
     [SerializeField] private float hoverFrequency = 2.0f;
     [SerializeField] private float spinDegreesPerSecond = 55.0f;
 
+    [Header("Holy Bullet VFX")]
+    [Tooltip("Looping floor halo & subtle golden sparkles placed flush underneath this bullet pickup.")]
+    [SerializeField] private GameObject idleGlowVfxPrefab;
+
+    [Tooltip("Detached golden burst spawned in world space right when the bullet is collected.")]
+    [SerializeField] private GameObject pickupBurstVfxPrefab;
+
+    [Tooltip("Layers considered solid floors/tables when placing IdleGlow flush on the surface below.")]
+    [SerializeField] private LayerMask floorAlignLayers = ~0;
+
+    [Tooltip("Tiny vertical offset above the detected floor/table surface to avoid z-fighting.")]
+    [SerializeField] private float idleGlowFloorOffset = 0.02f;
+
+    [Tooltip("Lifetime (seconds) before the detached pickup burst GameObject is destroyed.")]
+    [SerializeField] private float pickupBurstLifetime = 2.0f;
+
     [Header("Haptics & Events (Ready for Future Pickup Sound / VFX)")]
     [Range(0f, 1f)]
     [SerializeField] private float pickupHapticAmplitude = 0.35f;
@@ -64,6 +80,7 @@ public class HolyBulletPickup : MonoBehaviour
     private HolyBulletSpawner m_OwnerSpawner;
     private HolyBulletSpawnZone m_SourceZone;
     private Vector3 m_VisualRestLocalPos = Vector3.zero;
+    private GameObject m_IdleGlowInstance;
     private float m_HoverPhase;
     private bool m_IsCollected = false;
     private float m_LastFullNoticeTime = -5f;
@@ -87,6 +104,31 @@ public class HolyBulletPickup : MonoBehaviour
         {
             m_VisualRestLocalPos = visualHolder.localPosition;
         }
+    }
+
+    private void Start()
+    {
+        SpawnIdleGlowVfx();
+    }
+
+    private void SpawnIdleGlowVfx()
+    {
+        if (idleGlowVfxPrefab == null || m_IdleGlowInstance != null)
+            return;
+
+        Vector3 rayOrigin = transform.position + Vector3.up * 0.15f;
+        Vector3 glowPos = transform.position + new Vector3(0f, -0.04f, 0f);
+        Quaternion glowRot = Quaternion.identity;
+
+        if (Physics.Raycast(rayOrigin, Vector3.down, out RaycastHit floorHit, 1.5f, floorAlignLayers, QueryTriggerInteraction.Ignore))
+        {
+            Vector3 normal = floorHit.normal.sqrMagnitude > 0.001f ? floorHit.normal.normalized : Vector3.up;
+            glowPos = floorHit.point + normal * idleGlowFloorOffset;
+            glowRot = Quaternion.FromToRotation(Vector3.up, normal);
+        }
+
+        m_IdleGlowInstance = Instantiate(idleGlowVfxPrefab, glowPos, glowRot, transform);
+        m_IdleGlowInstance.name = "IdleGlow_VFX";
     }
 
     private void OnEnable()
@@ -191,6 +233,13 @@ public class HolyBulletPickup : MonoBehaviour
         if (m_OwnerSpawner != null)
         {
             m_OwnerSpawner.NotifyBulletCollected(this, m_SourceZone, collectedPos);
+        }
+
+        if (pickupBurstVfxPrefab != null)
+        {
+            GameObject burstInstance = Instantiate(pickupBurstVfxPrefab, collectedPos, Quaternion.identity);
+            burstInstance.name = "HolyBulletPickupBurst_VFX";
+            Destroy(burstInstance, Mathf.Max(0.5f, pickupBurstLifetime));
         }
 
         Destroy(gameObject);

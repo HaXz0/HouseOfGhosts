@@ -89,9 +89,10 @@ Shader "HouseOfGhosts/FlashlightDustMote"
 
                 float wallStop = max(0.15, _BeamParams.z);
                 float maxRange = max(0.50, _BeamParams.w);
-                // Strictly 0 behind/inside the lens (<= 4.5 cm), fading in smoothly right where light exits the glass (5-14 cm)!
-                float nearLensFade = smoothstep(0.045, 0.14, alongBeam);
-                float wallMask = smoothstep(wallStop + 0.02, max(0.08, wallStop - 0.22), alongBeam);
+                // Strictly 0 behind/inside the lens (<= 4 cm), fading in smoothly right where light exits the glass (4-11 cm)
+                float nearLensFade = smoothstep(0.04, 0.11, alongBeam);
+                float wallFadeBand = min(0.14, wallStop * 0.25);
+                float wallMask = smoothstep(wallStop + 0.015, max(0.05, wallStop - wallFadeBand), alongBeam);
                 float distFalloff = 1.0 - saturate(alongBeam / maxRange) * 0.72;
 
                 float twinkle = 0.72 + 0.28 * sin(_Time.y * 3.4 + input.uvAndRand.z * 31.4159);

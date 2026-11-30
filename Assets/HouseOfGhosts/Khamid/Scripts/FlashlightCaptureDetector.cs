@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.XR.Interaction.Toolkit.Interactables;
 
 [DefaultExecutionOrder(-50)]
 [DisallowMultipleComponent]
@@ -68,6 +70,10 @@ public class FlashlightCaptureDetector : MonoBehaviour
     [Range(0.02f, 0.60f)]
     [SerializeField] private float dustNearLensOffset = 0.08f;
 
+    [Tooltip("Minimum collider size (meters) required for a non-held prop to shorten the volumetric beam & dust cone. Keeps small items from cutting off the dust.")]
+    [Range(0.15f, 1.50f)]
+    [SerializeField] private float minAtmosphereBlockerSize = 0.55f;
+
     [Header("Debug")]
     [SerializeField] private bool drawDebugGizmos = true;
 
@@ -83,6 +89,8 @@ public class FlashlightCaptureDetector : MonoBehaviour
     private ParticleSystem m_DustMotesInstance;
     private ParticleSystemRenderer m_DustMotesRenderer;
     private MaterialPropertyBlock m_DustPropBlock;
+    private Vector3 m_BaseDustShapeScale = new Vector3(1.25f, 1.25f, 3.20f);
+    private float m_LastAppliedDustLengthZ = -1f;
     private float m_DustHalfLengthZ = 1.60f;
     private float m_SmoothedBeamReach = 8.0f;
     private float m_UvVisualBlend = 0f;
@@ -282,7 +290,7 @@ public class FlashlightCaptureDetector : MonoBehaviour
         for (int i = 0; i < hitCount; i++)
         {
             Collider hitCol = m_HitBuffer[i].collider;
-            if (hitCol == null || IsSelfCollider(hitCol))
+            if (ShouldIgnoreBeamBlocker(hitCol, forAtmosphereCone: false))
                 continue;
 
             if (hitCol.GetComponentInParent<GhostTarget>() != null)
@@ -350,7 +358,7 @@ public class FlashlightCaptureDetector : MonoBehaviour
         for (int i = 0; i < hitCount; i++)
         {
             Collider hitCol = m_HitBuffer[i].collider;
-            if (hitCol == null || IsSelfCollider(hitCol))
+            if (ShouldIgnoreBeamBlocker(hitCol, forAtmosphereCone: false))
                 continue;
 
             if (m_HitBuffer[i].distance < closestDistance)
@@ -365,6 +373,41 @@ public class FlashlightCaptureDetector : MonoBehaviour
 
         GhostTarget hitTarget = closestCollider.GetComponentInParent<GhostTarget>();
         return hitTarget == expectedTarget;
+    }
+
+    private bool ShouldIgnoreBeamBlocker(Collider col, bool forAtmosphereCone)
+    {
+        if (col == null || IsSelfCollider(col))
+            return true;
+
+        // Never let player-held gear, the Holy Pistol, bullet pickups, or the VR rig/hands block the flashlight beam or dust!
+        if (col.GetComponentInParent<HolyPistolController>() != null)
+            return true;
+
+        if (col.GetComponentInParent<HolyBulletPickup>() != null)
+            return true;
+
+        if (col.GetComponentInParent<XROrigin>() != null || col.GetComponentInParent<CharacterController>() != null)
+            return true;
+
+        XRBaseInteractable interactable = col.GetComponentInParent<XRBaseInteractable>();
+        if (interactable != null && interactable.isSelected)
+            return true;
+
+        if (forAtmosphereCone)
+        {
+            // Translucent ghosts should not chop off the volumetric beam or floating dust motes.
+            if (col.GetComponentInParent<GhostTarget>() != null)
+                return true;
+
+            // Only real walls, floors, doors, and large furniture shorten the dust/beam cone.
+            Vector3 boundsSize = col.bounds.size;
+            float maxDimension = Mathf.Max(boundsSize.x, Mathf.Max(boundsSize.y, boundsSize.z));
+            if (maxDimension < minAtmosphereBlockerSize)
+                return true;
+        }
+
+        return false;
     }
 
     private bool IsSelfCollider(Collider col)
@@ -467,11 +510,13 @@ public class FlashlightCaptureDetector : MonoBehaviour
 
         if (m_DustMotesInstance != null)
         {
-            float shapeLengthZ = m_DustMotesInstance.shape.scale.z;
-            if (shapeLengthZ > 0.2f)
+            Vector3 initialShapeScale = m_DustMotesInstance.shape.scale;
+            if (initialShapeScale.z > 0.2f)
             {
-                m_DustHalfLengthZ = shapeLengthZ * 0.5f;
+                m_BaseDustShapeScale = initialShapeScale;
+                m_DustHalfLengthZ = initialShapeScale.z * 0.5f;
             }
+            m_LastAppliedDustLengthZ = m_BaseDustShapeScale.z;
 
             m_DustMotesInstance.transform.localPosition = new Vector3(0f, 0f, dustNearLensOffset + m_DustHalfLengthZ);
             m_DustMotesInstance.transform.localRotation = Quaternion.identity;
@@ -579,12 +624,23 @@ public class FlashlightCaptureDetector : MonoBehaviour
             m_VolumetricConeRenderer.SetPropertyBlock(m_ConePropBlock);
         }
 
-        // 4. Push Cone-Masked Dust Motes PropertyBlock & Keep Spawn Volume Starting Just Outside the Glass Lens
+        // 4. Push Cone-Masked Dust Motes PropertyBlock & Keep Spawn Volume Fitting Between Lens and Close Real Walls
         if (enableFloatingDustMotes && m_DustMotesRenderer != null && m_DustMotesInstance != null)
         {
-            float maxCenterZ = dustNearLensOffset + m_DustHalfLengthZ;
-            float minCenterZ = Mathf.Min(maxCenterZ, Mathf.Max(0.95f, m_DustHalfLengthZ * 0.72f));
-            float boxCenterZ = Mathf.Clamp(dustNearLensOffset + m_SmoothedBeamReach * 0.45f, minCenterZ, maxCenterZ);
+            float baseLenZ = Mathf.Max(0.35f, m_BaseDustShapeScale.z);
+            float activeLenZ = Mathf.Clamp(m_SmoothedBeamReach - dustNearLensOffset, 0.28f, baseLenZ);
+            if (Mathf.Abs(activeLenZ - m_LastAppliedDustLengthZ) > 0.05f)
+            {
+                m_LastAppliedDustLengthZ = activeLenZ;
+                float xyScaleRatio = Mathf.Lerp(0.32f, 1.0f, activeLenZ / baseLenZ);
+                var dustShape = m_DustMotesInstance.shape;
+                dustShape.scale = new Vector3(
+                    m_BaseDustShapeScale.x * xyScaleRatio,
+                    m_BaseDustShapeScale.y * xyScaleRatio,
+                    activeLenZ);
+            }
+
+            float boxCenterZ = dustNearLensOffset + activeLenZ * 0.5f;
             m_DustMotesInstance.transform.localPosition = new Vector3(0f, 0f, boxCenterZ);
             m_DustMotesInstance.transform.localRotation = Quaternion.identity;
 
@@ -614,7 +670,7 @@ public class FlashlightCaptureDetector : MonoBehaviour
         for (int i = 0; i < hitCount; i++)
         {
             Collider col = m_HitBuffer[i].collider;
-            if (col == null || IsSelfCollider(col))
+            if (ShouldIgnoreBeamBlocker(col, forAtmosphereCone: true))
                 continue;
 
             if (m_HitBuffer[i].distance > 0.02f && m_HitBuffer[i].distance < closestDist)

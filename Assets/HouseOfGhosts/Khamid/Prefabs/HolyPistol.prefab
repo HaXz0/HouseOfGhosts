@@ -749,6 +749,7 @@ GameObject:
   - component: {fileID: 400433269952744198}
   - component: {fileID: 3310395544753770417}
   - component: {fileID: 2167661179495693476}
+  - component: {fileID: 9144259431642550507}
   m_Layer: 0
   m_Name: HolyPistol
   m_TagString: Untagged
@@ -1014,6 +1015,8 @@ MonoBehaviour:
     m_Bits: 4294967295
   showFiredBulletVisual: 1
   firedBulletVisualPrefab: {fileID: 4763256833050685055, guid: 4923db7658859cf4f8a5817e2be42c8f, type: 3}
+  bulletTrailVfxPrefab: {fileID: 3328151988998242203, guid: be2933eec9a723a459ff78d48abdc7a3, type: 3}
+  bulletTrailFadeDuration: 0.75
   firedBulletRotationOffset: {x: 0, y: 90, z: 0}
   firedBulletScale: 1.6
   firedBulletSpeed: 30
@@ -1053,3 +1056,36 @@ MonoBehaviour:
   showDebugLogs: 1
   drawDebugGizmos: 1
   spawnedModelSourcePrefab: {fileID: 9167544042333950040, guid: 77561241fbe67db42b575fb8e39a0414, type: 3}
+--- !u!114 &9144259431642550507
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7711543507073504667}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 32347d88274bd3641bd481cb5fc8ff7d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HolyPistolVFXHandler
+  muzzleFlashSolarCrossPrefab: {fileID: 5598188067394421873, guid: c8522628fdb94ec4f827397735d1d90f, type: 3}
+  ghostHitSacredCrossPrefab: {fileID: 6998593868069920314, guid: 773fd86c886ab604f9c5635457102204, type: 3}
+  ghostHitImpactFlashPrefab: {fileID: 7145451562325917225, guid: 3e20a0cc0c1dff34f977965a595edd3f, type: 3}
+  ghostHitFloorSealPrefab: {fileID: 7267929264334411770, guid: 36877126f6f8c11409882bd9f124a223, type: 3}
+  wallImpactHolyBurstPrefab: {fileID: 336117854211980034, guid: 24152480288074b4a88c70e4557ed227, type: 3}
+  wallImpactRuneScorchPrefab: {fileID: 3883710997070746281, guid: c9d6a9e42a96297439e1f497e4efd472, type: 3}
+  cloakDeflectPrefab: {fileID: 5053086640311169355, guid: 8219c92cc3fee1143a614e86d3e7225e, type: 3}
+  barrelReadyAuraPrefab: {fileID: 5918483659055705096, guid: 8f672b444da481f479f22ee425353a15, type: 3}
+  cooldownEmbersPrefab: {fileID: 4516222264080469884, guid: 7f21a207404e8e1479d66337583a65f7, type: 3}
+  reloadBurstPrefab: {fileID: 7322947750902148369, guid: 3e4df62e79aa6e94e8565143509fa24e, type: 3}
+  enableBarrelStatusVfx: 1
+  playReloadBurstOnPistol: 1
+  barrelAuraLocalOffset: {x: 0, y: 0, z: 0}
+  cooldownEmbersLocalOffset: {x: 0, y: 0.015, z: -0.02}
+  poolSlotsPerEffect: 2
+  wallNormalOffset: 0.018
+  floorSealOffset: 0.025
+  floorSealMaxDropDistance: 3.5
+  floorRaycastMask:
+    serializedVersion: 2
+    m_Bits: 4294967295

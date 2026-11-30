@@ -12,6 +12,23 @@ using UnityEngine.XR.Interaction.Toolkit.Interactors;
 [RequireComponent(typeof(XRGrabInteractable))]
 public class HolyPistolController : MonoBehaviour
 {
+    public enum ShotHitOutcome
+    {
+        None = 0,
+        WallOrSurface = 1,
+        ExposedGhost = 2,
+        CloakedGhost = 3
+    }
+
+    public struct ShotVfxData
+    {
+        public Vector3 MuzzlePosition;
+        public Vector3 MuzzleDirection;
+        public Vector3 HitPoint;
+        public Vector3 HitNormal;
+        public ShotHitOutcome Outcome;
+    }
+
     public static HolyPistolController Instance { get; private set; }
 
     [Header("Weapon Model (Easy 1-Slot Prefab Swap)")]
@@ -74,12 +91,19 @@ public class HolyPistolController : MonoBehaviour
     [Tooltip("Layers hit by Holy Pistol shots (Ghost + Walls/Obstacles).")]
     [SerializeField] private LayerMask hitLayers = ~0;
 
-    [Header("Fired Bullet Visual (Pooled 3D Mesh — No VFX)")]
-    [Tooltip("If true, launches a visible pooled 3D bullet mesh from MuzzlePoint to the impact point on every shot.")]
+    [Header("Fired Bullet Visual & Trail VFX (Pooled)")]
+    [Tooltip("If true, launches a visible pooled 3D bullet mesh and golden trail from MuzzlePoint to the impact point on every shot.")]
     [SerializeField] private bool showFiredBulletVisual = true;
 
     [Tooltip("3D bullet prefab launched visually on shot (e.g. Bullet (1).prefab).")]
     [SerializeField] private GameObject firedBulletVisualPrefab;
+
+    [Tooltip("Golden ribbon trail VFX prefab attached to each pooled flying bullet (e.g. VFXHolyPistolBulletTrailRibbon.prefab).")]
+    [SerializeField] private GameObject bulletTrailVfxPrefab;
+
+    [Tooltip("Seconds to keep a flying bullet slot alive after impact so its golden TrailRenderer ribbon fades smoothly instead of popping out.")]
+    [Range(0.2f, 1.5f)]
+    [SerializeField] private float bulletTrailFadeDuration = 0.75f;
 
     [Tooltip("Local rotation aligning the bullet prefab's pointed nose with +Z (use (0,90,0) for Bullet (1).prefab).")]
     [SerializeField] private Vector3 firedBulletRotationOffset = new Vector3(0f, 90f, 0f);
@@ -138,6 +162,15 @@ public class HolyPistolController : MonoBehaviour
     [Tooltip("Invoked while cooling down and when ready. Passes remaining cooldown normalized (1 = just fired, 0 = ready).")]
     public UnityEvent<float> onCooldownNormalizedChanged;
 
+    /// <summary>Invoked immediately when a shot fires so muzzle VFX can play on frame 0.</summary>
+    public event System.Action<ShotVfxData> OnShotFiredVfx;
+
+    /// <summary>Invoked when the visual projectile reaches the impact point (or immediately for point-blank shots).</summary>
+    public event System.Action<ShotVfxData> OnBulletArrivedVfx;
+
+    /// <summary>Invoked when ammo is added to the pistol so reload/charge VFX can react.</summary>
+    public event System.Action OnAmmoAddedVfx;
+
     [Header("Debug")]
     [SerializeField] private bool showDebugLogs = true;
     [SerializeField] private bool drawDebugGizmos = true;
@@ -161,9 +194,15 @@ public class HolyPistolController : MonoBehaviour
     private struct FlyingBulletSlot
     {
         public Transform Root;
+        public GameObject BulletMesh;
+        public TrailRenderer[] Trails;
+        public ParticleSystem[] TrailParticles;
         public bool Active;
+        public bool Impacted;
+        public float FadeRemaining;
         public Vector3 Direction;
         public float RemainingDistance;
+        public ShotVfxData PendingImpact;
     }
 
     private const int k_FlyingBulletPoolSize = 3;
@@ -334,6 +373,7 @@ public class HolyPistolController : MonoBehaviour
         }
 
         onAmmoChanged?.Invoke(currentAmmo, maxAmmoCapacity);
+        OnAmmoAddedVfx?.Invoke();
         return true;
     }
 
@@ -367,6 +407,7 @@ public class HolyPistolController : MonoBehaviour
         isReadyToFire = true;
         onAmmoChanged?.Invoke(currentAmmo, maxAmmoCapacity);
         onCooldownNormalizedChanged?.Invoke(0f);
+        OnAmmoAddedVfx?.Invoke();
 
         if (showDebugLogs)
         {
@@ -411,13 +452,23 @@ public class HolyPistolController : MonoBehaviour
         Vector3 direction = muzzle.forward;
 
         Vector3 hitPoint = origin + direction * shotRange;
-        bool didBanishGhost = EvaluateShotHit(origin, direction, ref hitPoint, out bool blockedByCloak);
+        bool didBanishGhost = EvaluateShotHit(origin, direction, ref hitPoint, out Vector3 hitNormal, out bool blockedByCloak, out ShotHitOutcome hitOutcome);
 
         m_LastShotStart = origin;
         m_LastShotEnd = hitPoint;
         m_LastShotDebugTimer = 1.5f;
 
-        LaunchFiredBulletVisual(origin, hitPoint);
+        ShotVfxData shotVfx = new ShotVfxData
+        {
+            MuzzlePosition = origin,
+            MuzzleDirection = direction,
+            HitPoint = hitPoint,
+            HitNormal = hitNormal,
+            Outcome = hitOutcome
+        };
+
+        OnShotFiredVfx?.Invoke(shotVfx);
+        LaunchFiredBulletVisual(shotVfx);
 
         if (enableVisualRecoil && modelHolder != null)
         {
@@ -451,16 +502,27 @@ public class HolyPistolController : MonoBehaviour
         return true;
     }
 
-    private bool EvaluateShotHit(Vector3 origin, Vector3 direction, ref Vector3 hitPoint, out bool blockedByCloak)
+    private bool EvaluateShotHit(
+        Vector3 origin,
+        Vector3 direction,
+        ref Vector3 hitPoint,
+        out Vector3 hitNormal,
+        out bool blockedByCloak,
+        out ShotHitOutcome outcome)
     {
+        hitNormal = -direction;
         blockedByCloak = false;
+        outcome = ShotHitOutcome.None;
 
         // 1. Strict center raycast first to establish exact obstacle/wall blocking distance
         float maxCheckDistance = shotRange;
         GhostTarget directGhostHit = null;
         Vector3 directGhostPoint = hitPoint;
+        Vector3 directGhostNormal = -direction;
+        bool hitAnyWall = false;
         float closestWallDist = shotRange;
         Vector3 closestWallPoint = origin + direction * shotRange;
+        Vector3 closestWallNormal = -direction;
 
         int rayCount = Physics.RaycastNonAlloc(origin, direction, m_HitBuffer, shotRange, hitLayers, QueryTriggerInteraction.Ignore);
         float closestAnyDist = float.MaxValue;
@@ -471,6 +533,7 @@ public class HolyPistolController : MonoBehaviour
             if (IsIgnoredShotCollider(hit.collider))
                 continue;
 
+            Vector3 safeNormal = hit.normal.sqrMagnitude > 0.001f ? hit.normal.normalized : -direction;
             GhostTarget target = hit.collider.GetComponentInParent<GhostTarget>();
             if (target != null)
             {
@@ -479,12 +542,15 @@ public class HolyPistolController : MonoBehaviour
                     closestAnyDist = hit.distance;
                     directGhostHit = target;
                     directGhostPoint = hit.point;
+                    directGhostNormal = safeNormal;
                 }
             }
             else if (hit.distance < closestWallDist)
             {
+                hitAnyWall = true;
                 closestWallDist = hit.distance;
                 closestWallPoint = hit.point;
+                closestWallNormal = safeNormal;
                 if (hit.distance < closestAnyDist)
                 {
                     closestAnyDist = hit.distance;
@@ -496,14 +562,20 @@ public class HolyPistolController : MonoBehaviour
         if (directGhostHit != null && closestAnyDist <= closestWallDist)
         {
             hitPoint = directGhostPoint;
+            hitNormal = directGhostNormal;
             if (directGhostHit.CaptureByHolyPistol(hitPoint, direction))
+            {
+                outcome = ShotHitOutcome.ExposedGhost;
                 return true;
+            }
 
             blockedByCloak = !directGhostHit.IsCaptured;
+            outcome = blockedByCloak ? ShotHitOutcome.CloakedGhost : ShotHitOutcome.None;
             return false;
         }
 
         hitPoint = closestWallPoint;
+        hitNormal = closestWallNormal;
         maxCheckDistance = closestWallDist;
 
         // 2. Forgiving VR aim SphereCast strictly up to the closest wall distance (never shoots through cover!)
@@ -513,6 +585,7 @@ public class HolyPistolController : MonoBehaviour
             GhostTarget bestGhost = null;
             float bestDist = float.MaxValue;
             Vector3 bestPoint = hitPoint;
+            Vector3 bestNormal = -direction;
 
             for (int i = 0; i < sphereCount; i++)
             {
@@ -529,20 +602,27 @@ public class HolyPistolController : MonoBehaviour
                     bestDist = hit.distance;
                     bestGhost = target;
                     bestPoint = hit.point;
+                    bestNormal = hit.normal.sqrMagnitude > 0.001f ? hit.normal.normalized : -direction;
                 }
             }
 
             if (bestGhost != null)
             {
                 hitPoint = bestPoint;
+                hitNormal = bestNormal;
                 if (bestGhost.CaptureByHolyPistol(hitPoint, direction))
+                {
+                    outcome = ShotHitOutcome.ExposedGhost;
                     return true;
+                }
 
                 blockedByCloak = !bestGhost.IsCaptured;
+                outcome = blockedByCloak ? ShotHitOutcome.CloakedGhost : ShotHitOutcome.None;
                 return false;
             }
         }
 
+        outcome = hitAnyWall ? ShotHitOutcome.WallOrSurface : ShotHitOutcome.None;
         return false;
     }
 
@@ -603,7 +683,7 @@ public class HolyPistolController : MonoBehaviour
 
     private void InitializeFlyingBulletPool()
     {
-        if (!showFiredBulletVisual || firedBulletVisualPrefab == null || m_FlyingBulletPool != null)
+        if (!showFiredBulletVisual || (firedBulletVisualPrefab == null && bulletTrailVfxPrefab == null) || m_FlyingBulletPool != null)
             return;
 
         GameObject containerObj = new GameObject($"{gameObject.name}_FiredBullets_Pool");
@@ -615,46 +695,94 @@ public class HolyPistolController : MonoBehaviour
             GameObject slotRoot = new GameObject($"FiredBullet_{i}");
             slotRoot.transform.SetParent(m_FlyingBulletPoolContainer, false);
 
-            GameObject meshObj = Instantiate(firedBulletVisualPrefab, slotRoot.transform, false);
-            meshObj.name = "BulletMesh";
-            meshObj.transform.localPosition = Vector3.zero;
-            meshObj.transform.localRotation = Quaternion.Euler(firedBulletRotationOffset);
-            meshObj.transform.localScale = Vector3.one * firedBulletScale;
-
-            Collider[] cols = meshObj.GetComponentsInChildren<Collider>(true);
-            for (int c = cols.Length - 1; c >= 0; c--)
+            GameObject meshObj = null;
+            if (firedBulletVisualPrefab != null)
             {
-                if (cols[c] != null)
-                    Destroy(cols[c]);
+                meshObj = Instantiate(firedBulletVisualPrefab, slotRoot.transform, false);
+                meshObj.name = "BulletMesh";
+                meshObj.transform.localPosition = Vector3.zero;
+                meshObj.transform.localRotation = Quaternion.Euler(firedBulletRotationOffset);
+                meshObj.transform.localScale = Vector3.one * firedBulletScale;
+
+                Collider[] cols = meshObj.GetComponentsInChildren<Collider>(true);
+                for (int c = cols.Length - 1; c >= 0; c--)
+                {
+                    if (cols[c] != null)
+                        Destroy(cols[c]);
+                }
+            }
+
+            TrailRenderer[] trails = null;
+            ParticleSystem[] trailParticles = null;
+            if (bulletTrailVfxPrefab != null)
+            {
+                GameObject trailObj = Instantiate(bulletTrailVfxPrefab, slotRoot.transform, false);
+                trailObj.name = "BulletTrailVFX";
+                trailObj.transform.localPosition = Vector3.zero;
+                trailObj.transform.localRotation = Quaternion.identity;
+
+                trails = trailObj.GetComponentsInChildren<TrailRenderer>(true);
+                for (int t = 0; t < trails.Length; t++)
+                {
+                    if (trails[t] != null)
+                    {
+                        trails[t].emitting = false;
+                        trails[t].Clear();
+                    }
+                }
+
+                trailParticles = trailObj.GetComponentsInChildren<ParticleSystem>(true);
+                for (int p = 0; p < trailParticles.Length; p++)
+                {
+                    if (trailParticles[p] != null)
+                    {
+                        trailParticles[p].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    }
+                }
             }
 
             slotRoot.SetActive(false);
             m_FlyingBulletPool[i] = new FlyingBulletSlot
             {
                 Root = slotRoot.transform,
+                BulletMesh = meshObj,
+                Trails = trails,
+                TrailParticles = trailParticles,
                 Active = false,
+                Impacted = false,
+                FadeRemaining = 0f,
                 Direction = Vector3.forward,
                 RemainingDistance = 0f
             };
         }
     }
 
-    private void LaunchFiredBulletVisual(Vector3 startPos, Vector3 endPos)
+    private void LaunchFiredBulletVisual(ShotVfxData shotVfx)
     {
-        if (!showFiredBulletVisual || firedBulletVisualPrefab == null)
+        if (!showFiredBulletVisual || (firedBulletVisualPrefab == null && bulletTrailVfxPrefab == null))
+        {
+            OnBulletArrivedVfx?.Invoke(shotVfx);
             return;
+        }
 
         if (m_FlyingBulletPool == null)
         {
             InitializeFlyingBulletPool();
             if (m_FlyingBulletPool == null)
+            {
+                OnBulletArrivedVfx?.Invoke(shotVfx);
                 return;
+            }
         }
 
-        Vector3 delta = endPos - startPos;
+        Vector3 startPos = shotVfx.MuzzlePosition;
+        Vector3 delta = shotVfx.HitPoint - startPos;
         float totalDistance = delta.magnitude;
         if (totalDistance < 0.05f)
+        {
+            OnBulletArrivedVfx?.Invoke(shotVfx);
             return;
+        }
 
         Vector3 dir = delta / totalDistance;
         int idx = m_NextFlyingBulletIndex;
@@ -662,14 +790,54 @@ public class HolyPistolController : MonoBehaviour
 
         FlyingBulletSlot slot = m_FlyingBulletPool[idx];
         if (slot.Root == null)
+        {
+            OnBulletArrivedVfx?.Invoke(shotVfx);
             return;
+        }
 
-        slot.Root.position = startPos;
-        slot.Root.rotation = Quaternion.LookRotation(dir, Vector3.up);
-        slot.Root.gameObject.SetActive(true);
+        Vector3 upAxis = Mathf.Abs(Vector3.Dot(dir, Vector3.up)) > 0.985f ? Vector3.forward : Vector3.up;
+        slot.Root.SetPositionAndRotation(startPos, Quaternion.LookRotation(dir, upAxis));
+
+        if (slot.BulletMesh != null && !slot.BulletMesh.activeSelf)
+        {
+            slot.BulletMesh.SetActive(true);
+        }
+
+        if (!slot.Root.gameObject.activeSelf)
+        {
+            slot.Root.gameObject.SetActive(true);
+        }
+
+        if (slot.Trails != null)
+        {
+            for (int t = 0; t < slot.Trails.Length; t++)
+            {
+                if (slot.Trails[t] != null)
+                {
+                    slot.Trails[t].Clear();
+                    slot.Trails[t].emitting = true;
+                }
+            }
+        }
+
+        if (slot.TrailParticles != null)
+        {
+            for (int p = 0; p < slot.TrailParticles.Length; p++)
+            {
+                if (slot.TrailParticles[p] != null)
+                {
+                    slot.TrailParticles[p].Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    slot.TrailParticles[p].Play(true);
+                }
+            }
+        }
+
         slot.Active = true;
+        slot.Impacted = false;
+        slot.FadeRemaining = 0f;
         slot.Direction = dir;
         slot.RemainingDistance = totalDistance;
+        slot.PendingImpact = shotVfx;
         m_FlyingBulletPool[idx] = slot;
     }
 
@@ -678,24 +846,93 @@ public class HolyPistolController : MonoBehaviour
         if (m_FlyingBulletPool == null)
             return;
 
-        float step = Mathf.Max(1.0f, firedBulletSpeed) * Time.deltaTime;
+        float dt = Time.deltaTime;
+        float step = Mathf.Max(1.0f, firedBulletSpeed) * dt;
         for (int i = 0; i < m_FlyingBulletPool.Length; i++)
         {
             FlyingBulletSlot slot = m_FlyingBulletPool[i];
             if (!slot.Active || slot.Root == null)
                 continue;
 
-            if (slot.RemainingDistance <= step)
+            if (!slot.Impacted)
             {
-                slot.Root.position += slot.Direction * slot.RemainingDistance;
-                slot.Root.gameObject.SetActive(false);
-                slot.Active = false;
-                slot.RemainingDistance = 0f;
+                if (slot.RemainingDistance <= step)
+                {
+                    slot.Root.position += slot.Direction * slot.RemainingDistance;
+                    slot.RemainingDistance = 0f;
+                    slot.Impacted = true;
+
+                    if (slot.BulletMesh != null)
+                    {
+                        slot.BulletMesh.SetActive(false);
+                    }
+
+                    bool hasTrailFade = false;
+                    if (slot.Trails != null && slot.Trails.Length > 0)
+                    {
+                        hasTrailFade = true;
+                        for (int t = 0; t < slot.Trails.Length; t++)
+                        {
+                            if (slot.Trails[t] != null)
+                            {
+                                slot.Trails[t].emitting = false;
+                            }
+                        }
+                    }
+
+                    if (slot.TrailParticles != null && slot.TrailParticles.Length > 0)
+                    {
+                        hasTrailFade = true;
+                        for (int p = 0; p < slot.TrailParticles.Length; p++)
+                        {
+                            if (slot.TrailParticles[p] != null)
+                            {
+                                slot.TrailParticles[p].Stop(true, ParticleSystemStopBehavior.StopEmitting);
+                            }
+                        }
+                    }
+
+                    ShotVfxData impactData = slot.PendingImpact;
+                    if (hasTrailFade)
+                    {
+                        slot.FadeRemaining = Mathf.Max(0.2f, bulletTrailFadeDuration);
+                    }
+                    else
+                    {
+                        slot.Root.gameObject.SetActive(false);
+                        slot.Active = false;
+                    }
+
+                    m_FlyingBulletPool[i] = slot;
+                    OnBulletArrivedVfx?.Invoke(impactData);
+                    continue;
+                }
+                else
+                {
+                    slot.Root.position += slot.Direction * step;
+                    slot.RemainingDistance -= step;
+                }
             }
             else
             {
-                slot.Root.position += slot.Direction * step;
-                slot.RemainingDistance -= step;
+                slot.FadeRemaining -= dt;
+                if (slot.FadeRemaining <= 0f)
+                {
+                    if (slot.Trails != null)
+                    {
+                        for (int t = 0; t < slot.Trails.Length; t++)
+                        {
+                            if (slot.Trails[t] != null)
+                            {
+                                slot.Trails[t].Clear();
+                            }
+                        }
+                    }
+                    slot.Root.gameObject.SetActive(false);
+                    slot.Active = false;
+                    slot.Impacted = false;
+                    slot.FadeRemaining = 0f;
+                }
             }
 
             m_FlyingBulletPool[i] = slot;
