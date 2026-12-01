@@ -27,20 +27,26 @@ public class HolyBulletPickup : MonoBehaviour
     [Tooltip("If true, touching this bullet directly with the Holy Pistol collider also collects it.")]
     [SerializeField] private bool allowDirectPistolTouch = true;
 
-    [Header("Bullet Visual (Easy 1-Slot Prefab Swap)")]
-    [Tooltip("Drag Bullet (1).prefab (or any other bullet model prefab) here.")]
+    [Header("Ammo Pickup Visual (Easy 1-Slot Prefab Swap)")]
+    [Tooltip("Drag Magazine (1).prefab (or any other ammo model prefab) here.")]
     [SerializeField] private GameObject visualModelPrefab;
 
     [Tooltip("Parent transform where visualModelPrefab is placed. Auto-created as 'VisualHolder' if empty.")]
     [SerializeField] private Transform visualHolder;
 
-    [Tooltip("Rotation offset applied to the spawned bullet mesh (use (0,90,0) for Bullet (1).prefab).")]
+    [Tooltip("Optional fine local position offset applied inside VisualHolder after centering.")]
+    [SerializeField] private Vector3 visualPositionOffset = Vector3.zero;
+
+    [Tooltip("Rotation offset applied to the spawned mesh (use (0,0,0) for Magazine (1).prefab, (0,90,0) for Bullet (1).prefab).")]
     [SerializeField] private Vector3 visualRotationOffset = new Vector3(0f, 90f, 0f);
 
-    [Tooltip("Scale applied to the spawned bullet mesh (2.2 makes a 2.6cm 9mm cartridge readable on dark floors).")]
+    [Tooltip("Scale applied to the spawned mesh (use (1.1,1.1,1.1) for Magazine (1).prefab, (2.2,2.2,2.2) for Bullet (1).prefab).")]
     [SerializeField] private Vector3 visualScale = new Vector3(2.2f, 2.2f, 2.2f);
 
-    [Tooltip("Removes colliders on the visual mesh so the comfortable 9cm VR grab SphereCollider handles pickup cleanly.")]
+    [Tooltip("Automatically centers combined renderer bounds inside VisualHolder and lifts taller pickups (like magazines) so they spin cleanly above the floor without clipping.")]
+    [SerializeField] private bool autoCenterVisualBounds = true;
+
+    [Tooltip("Removes colliders on the visual mesh so the comfortable VR grab SphereCollider handles pickup cleanly.")]
     [SerializeField] private bool stripVisualColliders = true;
 
     [Header("Subtle Idle Readability")]
@@ -323,5 +329,65 @@ public class HolyBulletPickup : MonoBehaviour
                     DestroyImmediate(childCols[i]);
             }
         }
+
+        if (autoCenterVisualBounds)
+        {
+            Bounds localBounds = ComputeLocalRendererBounds(visualHolder, spawned.transform, out bool hasBounds);
+            if (hasBounds)
+            {
+                // Center X/Z around pivot so spinning never wobbles, and lift tall pickups (like magazines) clear of the floor bob.
+                float floorClearanceLift = Mathf.Max(0f, localBounds.extents.y - 0.028f);
+                spawned.transform.localPosition = -localBounds.center + new Vector3(0f, floorClearanceLift, 0f) + visualPositionOffset;
+            }
+            else
+            {
+                spawned.transform.localPosition = visualPositionOffset;
+            }
+        }
+        else
+        {
+            spawned.transform.localPosition = visualPositionOffset;
+        }
+    }
+
+    private static Bounds ComputeLocalRendererBounds(Transform referenceSpace, Transform rootToMeasure, out bool foundAny)
+    {
+        foundAny = false;
+        Bounds localBounds = new Bounds(Vector3.zero, Vector3.zero);
+        Renderer[] renderers = rootToMeasure.GetComponentsInChildren<Renderer>(true);
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r == null || r is ParticleSystemRenderer)
+                continue;
+
+            Bounds wb = r.bounds;
+            Vector3 c = wb.center;
+            Vector3 e = wb.extents;
+
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 worldCorner = new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z);
+                        Vector3 localCorner = referenceSpace.InverseTransformPoint(worldCorner);
+                        if (!foundAny)
+                        {
+                            localBounds = new Bounds(localCorner, Vector3.zero);
+                            foundAny = true;
+                        }
+                        else
+                        {
+                            localBounds.Encapsulate(localCorner);
+                        }
+                    }
+                }
+            }
+        }
+
+        return localBounds;
     }
 }
