@@ -128,6 +128,7 @@ public class HolyPistolVFXHandler : MonoBehaviour
             m_Pistol.OnShotFiredVfx += HandleShotFiredVfx;
             m_Pistol.OnBulletArrivedVfx += HandleBulletArrivedVfx;
             m_Pistol.OnAmmoAddedVfx += HandleAmmoAddedVfx;
+            m_Pistol.OnSlideRackedVfx += HandleSlideRackedVfx;
         }
 
         if (m_IsInitialized)
@@ -149,6 +150,7 @@ public class HolyPistolVFXHandler : MonoBehaviour
             m_Pistol.OnShotFiredVfx -= HandleShotFiredVfx;
             m_Pistol.OnBulletArrivedVfx -= HandleBulletArrivedVfx;
             m_Pistol.OnAmmoAddedVfx -= HandleAmmoAddedVfx;
+            m_Pistol.OnSlideRackedVfx -= HandleSlideRackedVfx;
         }
 
         ResetBarrelStatusVfx();
@@ -302,7 +304,9 @@ public class HolyPistolVFXHandler : MonoBehaviour
         if (!m_IsInitialized)
             InitializePoolsAndStatusVfx();
 
-        if (playReloadBurstOnPistol && m_ReloadBurstPool != null)
+        // In manual reload mode, HolyBulletPickup already spawns PickupBurst right at the magwell on insertion.
+        bool skipDuplicateBurst = m_Pistol != null && m_Pistol.RequireManualReload;
+        if (!skipDuplicateBurst && playReloadBurstOnPistol && m_ReloadBurstPool != null)
         {
             Vector3 burstPos = m_Pistol != null
                 ? m_Pistol.transform.position + Vector3.up * 0.05f
@@ -311,6 +315,20 @@ public class HolyPistolVFXHandler : MonoBehaviour
         }
 
         UpdateBarrelStatusVfx();
+    }
+
+    private void HandleSlideRackedVfx()
+    {
+        if (!m_IsInitialized)
+            InitializePoolsAndStatusVfx();
+
+        if (!enableBarrelStatusVfx || m_Pistol == null || !m_Pistol.CanFire)
+            return;
+
+        // Flash a crisp 0.8s BarrelReadyAura cue right when racking the slide chambers round #1.
+        HideBarrelVfx(m_CooldownEmbersInstance, m_CooldownEmbersSystems);
+        ShowAndPlayBarrelVfx(m_BarrelReadyAuraInstance, m_BarrelReadyAuraSystems);
+        m_ReadyPulseRemaining = Mathf.Max(0.15f, readyPulseDuration);
     }
 
     private void SpawnGhostFloorSeal(Vector3 ghostHitPoint)

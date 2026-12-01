@@ -71,9 +71,18 @@ public class HolyPistolController : MonoBehaviour
     [Min(0)]
     [SerializeField] private int startingAmmo = 2;
 
-    [Tooltip("Maximum bullets the pistol can hold at once (held cap = 3).")]
+    [Tooltip("Maximum bullets the pistol can hold at once.")]
     [Min(1)]
-    [SerializeField] private int maxAmmoCapacity = 3;
+    [SerializeField] private int maxAmmoCapacity = 2;
+
+    [Tooltip("If true, reloading requires removing the empty magazine, inserting a fresh 2-bullet magazine, and racking the slide.")]
+    [SerializeField] private bool requireManualReload = true;
+
+    [Tooltip("If true (with manual reload enabled), you must also rack EmptySlide back and forward after EVERY shot before firing the next bullet.")]
+    [SerializeField] private bool requireSlideRackAfterEveryShot = true;
+
+    [Tooltip("If false (default), racking the slide chambers the next bullet while keeping the 3-second shot cooldown active. If true, racking clears cooldown immediately.")]
+    [SerializeField] private bool clearCooldownOnSlideRack = false;
 
     [Tooltip("Moderate cooldown (seconds) between shots so missing is tense and the flashlight stays important.")]
     [Range(0.25f, 10.0f)]
@@ -137,6 +146,8 @@ public class HolyPistolController : MonoBehaviour
 
     [Header("Current State (Read Only)")]
     [SerializeField] private int currentAmmo = 2;
+    [SerializeField] private bool hasMagazineInserted = true;
+    [SerializeField] private bool isChambered = true;
     [SerializeField] private float cooldownRemaining = 0f;
     [SerializeField] private bool isReadyToFire = true;
 
@@ -170,6 +181,15 @@ public class HolyPistolController : MonoBehaviour
 
     /// <summary>Invoked when ammo is added to the pistol so reload/charge VFX can react.</summary>
     public event System.Action OnAmmoAddedVfx;
+
+    /// <summary>Invoked right when a shot fires so HolyPistolReloadController drives slide blowback or empty lock-back. Passes wasLastBullet.</summary>
+    public event System.Action<bool> OnShotFiredVisual;
+
+    /// <summary>Invoked when the player racks the slide to chamber round #1 so BarrelReadyAura can pulse briefly.</summary>
+    public event System.Action OnSlideRackedVfx;
+
+    /// <summary>Invoked after RebuildVisualModel() completes so reload sub-mesh bindings refresh cleanly.</summary>
+    public event System.Action OnVisualModelRebuilt;
 
     [Header("Debug")]
     [SerializeField] private bool showDebugLogs = true;
@@ -212,10 +232,16 @@ public class HolyPistolController : MonoBehaviour
 
     public int CurrentAmmo => currentAmmo;
     public int MaxAmmo => maxAmmoCapacity;
+    public bool RequireManualReload => requireManualReload;
+    public bool RequireSlideRackAfterEveryShot => requireSlideRackAfterEveryShot;
+    public bool HasMagazineInserted => hasMagazineInserted;
+    public bool IsChambered => isChambered;
+    public bool NeedsSlideRack => requireManualReload && hasMagazineInserted && currentAmmo > 0 && !isChambered;
+    public bool CanPickUpNewMagazine => currentAmmo <= 0;
     public bool IsAmmoFull => currentAmmo >= maxAmmoCapacity;
     public float CooldownRemaining => cooldownRemaining;
     public float CooldownNormalized => fireCooldownSeconds > 0.01f ? Mathf.Clamp01(cooldownRemaining / fireCooldownSeconds) : 0f;
-    public bool CanFire => currentAmmo > 0 && cooldownRemaining <= 0.001f;
+    public bool CanFire => currentAmmo > 0 && cooldownRemaining <= 0.001f && (!requireManualReload || isChambered);
     public Transform MuzzlePoint => muzzlePoint != null ? muzzlePoint : transform;
 
     private void Awake()
@@ -242,9 +268,21 @@ public class HolyPistolController : MonoBehaviour
         m_ModelHolderRestLocalRot = modelHolder != null ? modelHolder.localRotation : Quaternion.identity;
 
         currentAmmo = Mathf.Clamp(startingAmmo, 0, maxAmmoCapacity);
+        hasMagazineInserted = true;
+        isChambered = currentAmmo > 0;
         cooldownRemaining = 0f;
-        isReadyToFire = currentAmmo > 0;
+        isReadyToFire = CanFire;
         m_WasCoolingDown = false;
+
+        // Ensure XRGrabInteractable only claims the root pistol BoxCollider so Slide & Magazine handles stay independently grabbable!
+        if (m_GrabInteractable != null && m_GrabInteractable.colliders.Count == 0)
+        {
+            BoxCollider rootBox = GetComponent<BoxCollider>();
+            if (rootBox != null)
+            {
+                m_GrabInteractable.colliders.Add(rootBox);
+            }
+        }
 
         m_SelfColliders = GetComponentsInChildren<Collider>(true);
     }
@@ -300,7 +338,10 @@ public class HolyPistolController : MonoBehaviour
                 m_WasCoolingDown = false;
                 if (showDebugLogs)
                 {
-                    Debug.Log($"[{gameObject.name}] Holy Pistol cooldown finished — ready to fire! (Ammo: {currentAmmo}/{maxAmmoCapacity})");
+                    string statusHint = CanFire
+                        ? "ready to fire!"
+                        : (NeedsSlideRack ? "rack EmptySlide to chamber the next bullet!" : "empty — reload a fresh magazine!");
+                    Debug.Log($"[{gameObject.name}] Holy Pistol cooldown finished — {statusHint} (Ammo: {currentAmmo}/{maxAmmoCapacity})");
                 }
                 onCooldownReady?.Invoke();
             }
@@ -399,15 +440,121 @@ public class HolyPistolController : MonoBehaviour
         TryFireShot(null);
     }
 
+    /// <summary>
+    /// Removes the seated magazine from the magwell during manual reload.
+    /// </summary>
+    public void EjectSeatedMagazine()
+    {
+        EjectSeatedMagazineAndReturnMagBullets();
+    }
+
+    /// <summary>
+    /// Removes the seated magazine at any time and returns how many unchambered bullets were inside that magazine.
+    /// Any already-chambered round remains safely inside the pistol barrel.
+    /// </summary>
+    public int EjectSeatedMagazineAndReturnMagBullets()
+    {
+        if (!hasMagazineInserted)
+            return 0;
+
+        int chamberRound = (requireManualReload && isChambered && currentAmmo > 0) ? 1 : 0;
+        int removedMagBullets = Mathf.Max(0, currentAmmo - chamberRound);
+
+        hasMagazineInserted = false;
+        currentAmmo = chamberRound;
+        if (currentAmmo <= 0)
+        {
+            isChambered = false;
+        }
+
+        isReadyToFire = CanFire;
+        if (showDebugLogs)
+        {
+            Debug.Log($"[{gameObject.name}] Magazine ejected ({removedMagBullets} bullet(s) in mag, {currentAmmo}/{maxAmmoCapacity} remaining in pistol).");
+        }
+        onAmmoChanged?.Invoke(currentAmmo, maxAmmoCapacity);
+        return removedMagBullets;
+    }
+
+    /// <summary>
+    /// Seats a magazine into the open magwell during manual reload.
+    /// If no round is chambered yet, the slide must still be racked back and forward to chamber round #1 before firing!
+    /// </summary>
+    public bool LoadFreshMagazineIntoMagwell(int magBullets)
+    {
+        if (hasMagazineInserted || magBullets < 0)
+            return false;
+
+        hasMagazineInserted = true;
+        int chamberRound = (requireManualReload && isChambered && currentAmmo > 0) ? 1 : 0;
+        currentAmmo = Mathf.Clamp(chamberRound + magBullets, 0, maxAmmoCapacity);
+        isReadyToFire = CanFire;
+
+        if (showDebugLogs)
+        {
+            string chamberHint = (!isChambered && currentAmmo > 0)
+                ? " Pull the slide back and forward to chamber."
+                : string.Empty;
+            Debug.Log($"[{gameObject.name}] Magazine inserted ({currentAmmo}/{maxAmmoCapacity}).{chamberHint}");
+        }
+
+        onAmmoChanged?.Invoke(currentAmmo, maxAmmoCapacity);
+        if (magBullets > 0)
+        {
+            OnAmmoAddedVfx?.Invoke();
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Completes racking the slide to chamber the next bullet.
+    /// Keeps the 3-second shot cooldown active unless clearCooldownOnSlideRack is enabled.
+    /// </summary>
+    public bool ChamberRoundFromSlideRack()
+    {
+        if (!hasMagazineInserted || currentAmmo <= 0 || isChambered)
+            return false;
+
+        isChambered = true;
+        if (clearCooldownOnSlideRack && cooldownRemaining > 0f)
+        {
+            cooldownRemaining = 0f;
+            m_WasCoolingDown = false;
+            onCooldownNormalizedChanged?.Invoke(0f);
+            onCooldownReady?.Invoke();
+        }
+
+        isReadyToFire = CanFire;
+
+        if (showDebugLogs)
+        {
+            string readyNote = cooldownRemaining > 0.001f
+                ? $"Cooling down ({cooldownRemaining:F1}s left)."
+                : "READY TO FIRE!";
+            Debug.Log($"[{gameObject.name}] Slide racked — Holy Bullet chambered! {readyNote} ({currentAmmo}/{maxAmmoCapacity})");
+        }
+
+        OnSlideRackedVfx?.Invoke();
+        return true;
+    }
+
     [ContextMenu("Refill Ammo To Max (Test)")]
     public void RefillAmmoToMax()
     {
         currentAmmo = maxAmmoCapacity;
+        hasMagazineInserted = true;
+        isChambered = true;
         cooldownRemaining = 0f;
         isReadyToFire = true;
         onAmmoChanged?.Invoke(currentAmmo, maxAmmoCapacity);
         onCooldownNormalizedChanged?.Invoke(0f);
         OnAmmoAddedVfx?.Invoke();
+
+        HolyPistolReloadController reloader = GetComponent<HolyPistolReloadController>();
+        if (reloader != null)
+        {
+            reloader.SyncAllVisualPartsImmediate();
+        }
 
         if (showDebugLogs)
         {
@@ -435,7 +582,18 @@ public class HolyPistolController : MonoBehaviour
         {
             if (showDebugLogs)
             {
-                Debug.Log($"[{gameObject.name}] CLICK — Out of Holy Bullets (0/{maxAmmoCapacity})! Find bullets around the map.");
+                Debug.Log($"[{gameObject.name}] CLICK — Out of Holy Bullets (0/{maxAmmoCapacity})! Eject the empty magazine and find a new one.");
+            }
+            SendHapticToInteractor(firingInteractor, dryFireHapticAmplitude, dryFireHapticDuration);
+            onDryFire?.Invoke();
+            return false;
+        }
+
+        if (requireManualReload && !isChambered)
+        {
+            if (showDebugLogs)
+            {
+                Debug.Log($"[{gameObject.name}] CLICK — Slide not racked! Pull back the empty slide to chamber a Holy Bullet.");
             }
             SendHapticToInteractor(firingInteractor, dryFireHapticAmplitude, dryFireHapticDuration);
             onDryFire?.Invoke();
@@ -443,9 +601,16 @@ public class HolyPistolController : MonoBehaviour
         }
 
         currentAmmo--;
+        bool wasLastBullet = currentAmmo <= 0;
+        if (requireManualReload && (wasLastBullet || requireSlideRackAfterEveryShot))
+        {
+            isChambered = false;
+        }
         cooldownRemaining = fireCooldownSeconds;
         isReadyToFire = false;
         m_WasCoolingDown = true;
+
+        OnShotFiredVisual?.Invoke(wasLastBullet);
 
         Transform muzzle = MuzzlePoint;
         Vector3 origin = muzzle.position;
@@ -1149,6 +1314,8 @@ public class HolyPistolController : MonoBehaviour
         {
             m_RecoveryHighlight.RebuildXRayOverlays();
         }
+
+        OnVisualModelRebuilt?.Invoke();
     }
 
     private static Bounds ComputeLocalRendererBounds(Transform referenceSpace, Transform rootToMeasure, out bool foundAny)

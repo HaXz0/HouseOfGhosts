@@ -1,31 +1,37 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.XR.Interaction.Toolkit;
+using UnityEngine.XR.Interaction.Toolkit.Filtering;
 using UnityEngine.XR.Interaction.Toolkit.Inputs.Haptics;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 
 [DisallowMultipleComponent]
-[RequireComponent(typeof(SphereCollider))]
-[RequireComponent(typeof(XRSimpleInteractable))]
-public class HolyBulletPickup : MonoBehaviour
+[RequireComponent(typeof(XRBaseInteractable))]
+public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
 {
+    public static readonly List<HolyBulletPickup> ActivePickups = new List<HolyBulletPickup>(8);
+
     public enum PickupCollectionMode
     {
-        InstantGrabOrTouch = 0,     // Option A (Active now): Grab with either hand or touch with pistol -> +1 ammo immediately
-        PhysicalReloadToPistol = 1  // Option B (Future pass): Carry bullet in hand and touch it to pistol to load
+        InstantGrabOrTouch = 0,     // Legacy Option A: Grab with either hand or touch with pistol -> instant ammo
+        PhysicalReloadToPistol = 1  // Active Option B: Pick up magazine at 0 ammo, carry in hand & insert into pistol magwell
     }
 
     [Header("Pickup Behavior")]
-    [Tooltip("Option A (InstantGrabOrTouch) adds +1 ammo when grabbed or touched by the pistol. Ready to expand to Option B later.")]
-    [SerializeField] private PickupCollectionMode collectionMode = PickupCollectionMode.InstantGrabOrTouch;
+    [Tooltip("PhysicalReloadToPistol lets you grab a 2-bullet magazine only at 0 ammo, carry it in hand, and insert it into the pistol's open magwell.")]
+    [SerializeField] private PickupCollectionMode collectionMode = PickupCollectionMode.PhysicalReloadToPistol;
 
-    [Tooltip("Ammo granted when collected.")]
+    [Tooltip("Bullets contained in this magazine pickup (2 bullets per Glock 19 magazine).")]
     [Min(1)]
-    [SerializeField] private int ammoAmount = 1;
+    [SerializeField] private int ammoAmount = 2;
 
-    [Tooltip("If true, touching this bullet directly with the Holy Pistol collider also collects it.")]
-    [SerializeField] private bool allowDirectPistolTouch = true;
+    [Tooltip("Legacy InstantGrabOrTouch only: touching this pickup with the Holy Pistol collider collects it immediately.")]
+    [SerializeField] private bool allowDirectPistolTouch = false;
+
+    [Tooltip("If true (PhysicalReloadToPistol), magazines can ONLY be picked up when the Holy Pistol has 0 bullets left.")]
+    [SerializeField] private bool requireEmptyPistolToGrab = true;
 
     [Header("Ammo Pickup Visual (Easy 1-Slot Prefab Swap)")]
     [Tooltip("Drag Magazine (1).prefab (or any other ammo model prefab) here.")]
@@ -82,27 +88,45 @@ public class HolyBulletPickup : MonoBehaviour
 
     [SerializeField, HideInInspector] private GameObject spawnedVisualSourcePrefab;
 
-    private XRSimpleInteractable m_Interactable;
+    private XRBaseInteractable m_Interactable;
+    private Rigidbody m_Rigidbody;
+    private IXRSelectInteractor m_HoldingInteractor;
     private HolyBulletSpawner m_OwnerSpawner;
     private HolyBulletSpawnZone m_SourceZone;
     private Vector3 m_VisualRestLocalPos = Vector3.zero;
     private GameObject m_IdleGlowInstance;
     private float m_HoverPhase;
+    private bool m_HasBeenPickedUp = false;
     private bool m_IsCollected = false;
     private float m_LastFullNoticeTime = -5f;
+    private float m_LastLockedHapticTime = -5f;
 
     public HolyBulletSpawnZone SourceZone => m_SourceZone;
+    public int AmmoAmount => ammoAmount;
     public bool IsCollected => m_IsCollected;
+    public bool IsPhysicalMagazinePickup => collectionMode == PickupCollectionMode.PhysicalReloadToPistol;
+    public bool IsHeldByHand => m_HoldingInteractor != null;
+    public IXRSelectInteractor HoldingInteractor => m_HoldingInteractor;
+    public Vector3 InsertCheckWorldCenter => transform.TransformPoint(new Vector3(0f, 0.048f, 0f));
+    public bool canProcess => isActiveAndEnabled;
 
     private void Awake()
     {
-        m_Interactable = GetComponent<XRSimpleInteractable>();
+        m_Interactable = GetComponent<XRBaseInteractable>();
+        m_Rigidbody = GetComponent<Rigidbody>();
         m_HoverPhase = Random.Range(0f, Mathf.PI * 2f);
 
         SphereCollider triggerCol = GetComponent<SphereCollider>();
         if (triggerCol != null)
         {
             triggerCol.isTrigger = true;
+        }
+
+        if (m_Rigidbody != null && collectionMode == PickupCollectionMode.PhysicalReloadToPistol)
+        {
+            // Stay kinematic while hovering on the floor; switches to physics when grabbed.
+            m_Rigidbody.isKinematic = true;
+            m_Rigidbody.interpolation = RigidbodyInterpolation.Interpolate;
         }
 
         EnsureVisualHolderAndModel();
@@ -139,23 +163,38 @@ public class HolyBulletPickup : MonoBehaviour
 
     private void OnEnable()
     {
+        if (!ActivePickups.Contains(this))
+        {
+            ActivePickups.Add(this);
+        }
+
+        if (m_Interactable == null)
+            m_Interactable = GetComponent<XRBaseInteractable>();
+
         if (m_Interactable != null)
         {
+            m_Interactable.selectFilters.Add(this);
             m_Interactable.selectEntered.AddListener(OnSelectedByHand);
+            m_Interactable.selectExited.AddListener(OnReleasedByHand);
         }
     }
 
     private void OnDisable()
     {
+        ActivePickups.Remove(this);
+
         if (m_Interactable != null)
         {
+            m_Interactable.selectFilters.Remove(this);
             m_Interactable.selectEntered.RemoveListener(OnSelectedByHand);
+            m_Interactable.selectExited.RemoveListener(OnReleasedByHand);
         }
+        m_HoldingInteractor = null;
     }
 
     private void Update()
     {
-        if (m_IsCollected || !enableIdleHoverAndSpin || visualHolder == null)
+        if (m_IsCollected || m_HasBeenPickedUp || !enableIdleHoverAndSpin || visualHolder == null)
             return;
 
         float bobY = Mathf.Sin(Time.time * hoverFrequency + m_HoverPhase) * hoverAmplitude;
@@ -163,19 +202,85 @@ public class HolyBulletPickup : MonoBehaviour
         visualHolder.Rotate(Vector3.up, spinDegreesPerSecond * Time.deltaTime, Space.Self);
     }
 
+    public bool Process(IXRSelectInteractor interactor, IXRSelectInteractable interactable)
+    {
+        if (m_IsCollected || interactor == null)
+            return false;
+
+        if (collectionMode != PickupCollectionMode.PhysicalReloadToPistol)
+            return true;
+
+        // Magazines should only be grabbed by player hands, never snapped into Leo's belt sockets.
+        if (interactor is XRSocketInteractor)
+            return false;
+
+        if (requireEmptyPistolToGrab)
+        {
+            HolyPistolController pistol = HolyPistolController.Instance != null
+                ? HolyPistolController.Instance
+                : FindFirstObjectByType<HolyPistolController>();
+
+            if (pistol != null && !pistol.CanPickUpNewMagazine)
+            {
+                if (Time.time - m_LastLockedHapticTime > 0.55f)
+                {
+                    m_LastLockedHapticTime = Time.time;
+                    SendHaptic(interactor, 0.16f, 0.04f);
+                }
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     public void InitializeFromSpawner(HolyBulletSpawner spawner, HolyBulletSpawnZone zone)
     {
         m_OwnerSpawner = spawner;
         m_SourceZone = zone;
         m_IsCollected = false;
+        m_HasBeenPickedUp = false;
     }
 
     private void OnSelectedByHand(SelectEnterEventArgs args)
     {
-        if (m_IsCollected || collectionMode != PickupCollectionMode.InstantGrabOrTouch)
+        if (m_IsCollected)
             return;
 
-        TryCollectForPistol(args.interactorObject, null);
+        if (collectionMode == PickupCollectionMode.InstantGrabOrTouch)
+        {
+            TryCollectForPistol(args.interactorObject, null);
+            return;
+        }
+
+        m_HoldingInteractor = args.interactorObject;
+        m_HasBeenPickedUp = true;
+
+        if (visualHolder != null)
+        {
+            visualHolder.localPosition = m_VisualRestLocalPos;
+            visualHolder.localRotation = Quaternion.identity;
+        }
+
+        if (m_IdleGlowInstance != null)
+        {
+            m_IdleGlowInstance.SetActive(false);
+        }
+
+        if (m_Rigidbody != null)
+        {
+            m_Rigidbody.isKinematic = false;
+        }
+
+        SendHaptic(args.interactorObject, pickupHapticAmplitude, pickupHapticDuration);
+    }
+
+    private void OnReleasedByHand(SelectExitEventArgs args)
+    {
+        if (ReferenceEquals(args.interactorObject, m_HoldingInteractor))
+        {
+            m_HoldingInteractor = null;
+        }
     }
 
     private void OnTriggerEnter(Collider other)
@@ -183,13 +288,60 @@ public class HolyBulletPickup : MonoBehaviour
         if (m_IsCollected || other == null)
             return;
 
-        if (!allowDirectPistolTouch && collectionMode == PickupCollectionMode.InstantGrabOrTouch)
+        if (collectionMode != PickupCollectionMode.InstantGrabOrTouch || !allowDirectPistolTouch)
             return;
 
         HolyPistolController touchedPistol = other.GetComponentInParent<HolyPistolController>();
         if (touchedPistol != null)
         {
             TryCollectForPistol(null, touchedPistol);
+        }
+    }
+
+    /// <summary>
+    /// Called by HolyPistolReloadController when this held magazine is physically inserted into the open magwell.
+    /// Releases the holding hand cleanly, plays PickupBurst VFX, notifies HolyBulletSpawner, and destroys the pickup.
+    /// </summary>
+    public void ConsumeIntoPistol(Vector3 insertWorldPos)
+    {
+        if (m_IsCollected)
+            return;
+
+        m_IsCollected = true;
+        ActivePickups.Remove(this);
+
+        if (m_HoldingInteractor != null && m_Interactable != null && m_Interactable.interactionManager != null)
+        {
+            m_Interactable.interactionManager.SelectExit(m_HoldingInteractor, m_Interactable);
+        }
+        m_HoldingInteractor = null;
+
+        onBulletCollected?.Invoke();
+
+        if (m_OwnerSpawner != null)
+        {
+            m_OwnerSpawner.NotifyBulletCollected(this, m_SourceZone, insertWorldPos);
+        }
+
+        if (pickupBurstVfxPrefab != null)
+        {
+            GameObject burstInstance = Instantiate(pickupBurstVfxPrefab, insertWorldPos, Quaternion.identity);
+            burstInstance.name = "HolyBulletPickupBurst_VFX";
+            Destroy(burstInstance, Mathf.Max(0.5f, pickupBurstLifetime));
+        }
+
+        Destroy(gameObject);
+    }
+
+    private static void SendHaptic(IXRInteractor interactor, float amplitude, float duration)
+    {
+        if (interactor is Component interactorComp)
+        {
+            HapticImpulsePlayer haptic = interactorComp.GetComponentInParent<HapticImpulsePlayer>();
+            if (haptic != null)
+            {
+                haptic.SendHapticImpulse(amplitude, duration);
+            }
         }
     }
 
@@ -223,6 +375,7 @@ public class HolyBulletPickup : MonoBehaviour
         }
 
         m_IsCollected = true;
+        ActivePickups.Remove(this);
 
         if (grabbingInteractor is Component interactorComp)
         {
