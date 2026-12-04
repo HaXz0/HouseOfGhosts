@@ -25,11 +25,12 @@ Material:
     m_TexEnvs: []
     m_Ints: []
     m_Floats:
+    - _CoreFocus: 0.9
     - _EndRadius: 2.52
-    - _FresnelPower: 2.35
+    - _FresnelPower: 2.15
     - _MaxBeamRange: 8
     - _MeshLength: 8
-    - _MistStrength: 0.3
+    - _MistStrength: 0.36
     - _StartRadius: 0.024
     - _WallStopDist: 8
     m_Colors:

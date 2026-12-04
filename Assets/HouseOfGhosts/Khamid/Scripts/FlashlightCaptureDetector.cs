@@ -760,59 +760,87 @@ public class FlashlightCaptureDetector : MonoBehaviour
         if (s_SharedUnitConeMesh != null)
             return s_SharedUnitConeMesh;
 
-        const int radialSegments = 32;
-        const int axialRings = 9; // 8 subdivisions along beam length for smooth perspective Fresnel
+        // Closed 64-segment frustum envelope (side wall + lens cap + far cap) for the analytical
+        // ray-cone volumetric shader (Cull Front). Zero intermediate axial rings needed because
+        // cone edges are straight lines and shading is solved mathematically per pixel!
+        const int radialSegments = 64;
+        const int ringStride = radialSegments + 1;
 
-        int vertCount = (radialSegments + 1) * axialRings;
-        Vector3[] vertices = new Vector3[vertCount];
-        Vector2[] uvs = new Vector2[vertCount];
-        int[] triangles = new int[radialSegments * (axialRings - 1) * 6];
+        int ringVertCount = ringStride * 2; // Ring 0 (t=0 at lens) + Ring 1 (t=1 at far tip)
+        int lensCapCenterIndex = ringVertCount;
+        int farCapCenterIndex = ringVertCount + 1;
+        int totalVerts = ringVertCount + 2;
 
-        int vIdx = 0;
-        for (int r = 0; r < axialRings; r++)
+        Vector3[] vertices = new Vector3[totalVerts];
+        Vector2[] uvs = new Vector2[totalVerts];
+
+        for (int r = 0; r < 2; r++)
         {
-            float t = (float)r / (axialRings - 1);
+            float t = (float)r;
             for (int s = 0; s <= radialSegments; s++)
             {
                 float u = (float)s / radialSegments;
                 float angle = u * Mathf.PI * 2.0f;
-                // Store unit circle direction in XY; vertex shader expands radius & Z analytically!
+                int vIdx = r * ringStride + s;
+                // Unit circle direction in XY; vertex shader expands exact radius & Z analytically.
                 vertices[vIdx] = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), t);
                 uvs[vIdx] = new Vector2(u, t);
-                vIdx++;
             }
         }
 
+        // Cap centers have XY = (0, 0) so the vertex shader places them cleanly at (0, 0, 0) and (0, 0, safeLen).
+        vertices[lensCapCenterIndex] = new Vector3(0f, 0f, 0f);
+        uvs[lensCapCenterIndex] = new Vector2(0.5f, 0f);
+        vertices[farCapCenterIndex] = new Vector3(0f, 0f, 1f);
+        uvs[farCapCenterIndex] = new Vector2(0.5f, 1f);
+
+        int sideTriIndices = radialSegments * 6;
+        int capTriIndices = radialSegments * 3 * 2;
+        int[] triangles = new int[sideTriIndices + capTriIndices];
+
         int tIdx = 0;
-        int stride = radialSegments + 1;
-        for (int r = 0; r < axialRings - 1; r++)
+
+        // 1. Outward-facing frustum side wall (clockwise when viewed from outside)
+        for (int s = 0; s < radialSegments; s++)
         {
-            for (int s = 0; s < radialSegments; s++)
-            {
-                int i00 = r * stride + s;
-                int i10 = i00 + 1;
-                int i01 = (r + 1) * stride + s;
-                int i11 = i01 + 1;
+            int i00 = s;
+            int i10 = s + 1;
+            int i01 = ringStride + s;
+            int i11 = ringStride + s + 1;
 
-                // Clockwise outward-facing winding in Unity's left-handed coordinate system (+Z = beam forward)
-                triangles[tIdx++] = i00;
-                triangles[tIdx++] = i10;
-                triangles[tIdx++] = i01;
+            triangles[tIdx++] = i00;
+            triangles[tIdx++] = i10;
+            triangles[tIdx++] = i01;
 
-                triangles[tIdx++] = i10;
-                triangles[tIdx++] = i11;
-                triangles[tIdx++] = i01;
-            }
+            triangles[tIdx++] = i10;
+            triangles[tIdx++] = i11;
+            triangles[tIdx++] = i01;
+        }
+
+        // 2. Outward-facing lens cap at t = 0 (front normal = -Z)
+        for (int s = 0; s < radialSegments; s++)
+        {
+            triangles[tIdx++] = lensCapCenterIndex;
+            triangles[tIdx++] = s + 1;
+            triangles[tIdx++] = s;
+        }
+
+        // 3. Outward-facing far cap at t = 1 (front normal = +Z)
+        for (int s = 0; s < radialSegments; s++)
+        {
+            triangles[tIdx++] = farCapCenterIndex;
+            triangles[tIdx++] = ringStride + s;
+            triangles[tIdx++] = ringStride + s + 1;
         }
 
         s_SharedUnitConeMesh = new Mesh
         {
-            name = "Procedural_FlashlightUnitConeMesh"
+            name = "Procedural_FlashlightAnalyticalFrustumMesh"
         };
         s_SharedUnitConeMesh.vertices = vertices;
         s_SharedUnitConeMesh.uv = uvs;
         s_SharedUnitConeMesh.triangles = triangles;
-        // Generous bounds so frustum culling never clips the 8m analytical cone
+        // Generous bounds so frustum culling never clips the volumetric beam cone
         s_SharedUnitConeMesh.bounds = new Bounds(new Vector3(0f, 0f, 4.5f), new Vector3(9.0f, 9.0f, 11.0f));
         return s_SharedUnitConeMesh;
     }
