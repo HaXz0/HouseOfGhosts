@@ -11,3 +11,5 @@ Not touched: Khamid's, Pascal's and Ferron's folders, any scene (including MainM
 Read only (to understand them): Khamid's scripts (pause safety), shared XRI sample prefabs and clips (referenced, not changed).
 
 Runtime guards: the editor installer and validator use `MenuOwnership` and refuse to write outside the allowlist. The pause menu is added at runtime, so no other person's scene is saved with it. At runtime, pause only changes engine state (time scale, audio pause, interactor filters) and puts it back on resume.
+
+Note on Git LFS: the cloud session could not reach the LFS server, so `Leo/MainMenu/Fonts/.gitattributes` stores the three small font files (34 to 67 KB) as normal git files. The repo-wide `.gitattributes` is unchanged. Delete that file and re-add the fonts if you want them in LFS.
