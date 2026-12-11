@@ -288,7 +288,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         if (interactor == null || m_PistolGrab == null)
             return true;
 
-        if (!m_PistolGrab.isSelected || IsInteractorHoldingPistol(interactor))
+        if (GetPistolHandInteractor() == null || IsInteractorHoldingPistol(interactor))
             return true;
 
         if (m_TriggerSlideGrabActive && ReferenceEquals(m_TriggerSlideHand, interactor))
@@ -444,10 +444,10 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
             }
         }
 
-        // 2) Release Trigger-grabbed EmptySlide whenever its grabbing hand releases Trigger (or pistol is dropped).
+        // 2) Release Trigger-grabbed EmptySlide whenever its grabbing hand releases Trigger (or pistol is dropped/holstered).
         if (m_TriggerSlideGrabActive)
         {
-            bool pistolDropped = m_PistolGrab == null || !m_PistolGrab.isSelected;
+            bool pistolDropped = GetPistolHandInteractor() == null;
             bool slideHandReleased = m_TriggerSlideHand == null
                 || (m_TriggerSlideHand.handedness == InteractorHandedness.Left && (leftJustReleased || !leftDown))
                 || (m_TriggerSlideHand.handedness == InteractorHandedness.Right && (rightJustReleased || !rightDown));
@@ -461,8 +461,8 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
             }
         }
 
-        // 3) Check for new off-hand Trigger (L1/R1) proximity grab on magazine or slide while holding the pistol.
-        if (m_PistolGrab == null || !m_PistolGrab.isSelected)
+        // 3) Check for new off-hand Trigger (L1/R1) proximity grab on magazine or slide while a hand is actually holding the pistol (not while holstered in belt!).
+        if (GetPistolHandInteractor() == null)
             return;
 
         if (m_HeldDetachedMag != null || m_TriggerSlideGrabActive || (slideHandle != null && slideHandle.IsGrabbed))
@@ -721,8 +721,8 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         if (interactor == null || m_Pistol == null || !m_Pistol.RequireManualReload)
             return false;
 
-        // Do not let the same hand currently holding the pistol grip grab the slide.
-        if (IsInteractorHoldingPistol(interactor))
+        // Require one hand to actually be holding the pistol (prevents grabbing slide while pistol sits holstered in VR belt).
+        if (GetPistolHandInteractor() == null || IsInteractorHoldingPistol(interactor))
             return false;
 
         return true;
@@ -943,7 +943,8 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         if (interactor == null || !CanEjectMagazineNow())
             return false;
 
-        if (IsInteractorHoldingPistol(interactor))
+        // Require one hand to actually be holding the pistol (prevents pulling magazine while pistol sits holstered in VR belt).
+        if (GetPistolHandInteractor() == null || IsInteractorHoldingPistol(interactor))
             return false;
 
         return true;

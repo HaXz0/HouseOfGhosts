@@ -30,8 +30,12 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
     [Tooltip("Legacy InstantGrabOrTouch only: touching this pickup with the Holy Pistol collider collects it immediately.")]
     [SerializeField] private bool allowDirectPistolTouch = false;
 
-    [Tooltip("If true (PhysicalReloadToPistol), magazines can ONLY be picked up when the Holy Pistol has 0 bullets left.")]
+    [Tooltip("If true (PhysicalReloadToPistol), magazines can only be picked up from the floor when the pistol is empty OR the VR belt has an open magazine slot.")]
     [SerializeField] private bool requireEmptyPistolToGrab = true;
+
+    [Tooltip("Snug grab SphereCollider radius (meters) while stored inside a VR belt pouch so adjacent pouches and the flashlight never overlap.")]
+    [Range(0.02f, 0.12f)]
+    [SerializeField] private float beltStoredGrabRadius = 0.045f;
 
     [Tooltip("If true, this pickup is the Round 6 crimson Special Final Magazine (can always be picked up in Round 6 and triggers the boss banishment finale).")]
     [SerializeField] private bool isSpecialFinalBullet = false;
@@ -93,7 +97,13 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
 
     private XRBaseInteractable m_Interactable;
     private Rigidbody m_Rigidbody;
+    private SphereCollider m_GrabSphereCollider;
+    private float m_DefaultGrabSphereRadius = 0.115f;
     private IXRSelectInteractor m_HoldingInteractor;
+    private IXRSelectInteractor m_LastHoldingInteractor;
+    private float m_LastHandReleaseTime = -10f;
+    private BeltMagazineSlot m_BeltSlot;
+    private float m_BeltReinsertAllowedTime = -10f;
     private HolyBulletSpawner m_OwnerSpawner;
     private HolyBulletSpawnZone m_SourceZone;
     private Vector3 m_VisualRestLocalPos = Vector3.zero;
@@ -110,7 +120,12 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
     public bool IsCollected => m_IsCollected;
     public bool IsPhysicalMagazinePickup => collectionMode == PickupCollectionMode.PhysicalReloadToPistol;
     public bool IsHeldByHand => m_HoldingInteractor != null;
+    public bool IsStoredInBelt => m_BeltSlot != null;
+    public BeltMagazineSlot BeltSlot => m_BeltSlot;
+    public bool IsInBeltReinsertCooldown => Time.time < m_BeltReinsertAllowedTime;
     public IXRSelectInteractor HoldingInteractor => m_HoldingInteractor;
+    public IXRSelectInteractor LastHoldingInteractor => m_LastHoldingInteractor;
+    public float LastHandReleaseTime => m_LastHandReleaseTime;
     public Vector3 InsertCheckWorldCenter => transform.TransformPoint(new Vector3(0f, 0.048f, 0f));
     public bool canProcess => isActiveAndEnabled;
 
@@ -120,10 +135,11 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
         m_Rigidbody = GetComponent<Rigidbody>();
         m_HoverPhase = Random.Range(0f, Mathf.PI * 2f);
 
-        SphereCollider triggerCol = GetComponent<SphereCollider>();
-        if (triggerCol != null)
+        m_GrabSphereCollider = GetComponent<SphereCollider>();
+        if (m_GrabSphereCollider != null)
         {
-            triggerCol.isTrigger = true;
+            m_GrabSphereCollider.isTrigger = true;
+            m_DefaultGrabSphereRadius = m_GrabSphereCollider.radius;
         }
 
         if (m_Rigidbody != null && collectionMode == PickupCollectionMode.PhysicalReloadToPistol)
@@ -214,16 +230,29 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
         if (collectionMode != PickupCollectionMode.PhysicalReloadToPistol)
             return true;
 
-        // Magazines should only be grabbed by player hands, never snapped into Leo's belt sockets.
+        // Only allow dedicated VR belt magazine sockets; keep blocking Flashlight/Pistol BeltSlots.
         if (interactor is XRSocketInteractor)
+        {
+            if (interactor is Component socketComp && socketComp.GetComponent<BeltMagazineSlot>() != null)
+                return true;
+
             return false;
+        }
 
         // Round 6 Special Final Magazine can ONLY be picked up once Round 6 begins (after Round 5 completes)!
         if (isSpecialFinalBullet && Round6FinaleManager.Instance != null && !Round6FinaleManager.Instance.IsRound6Active)
             return false;
 
+        // Always allow keeping an already-held magazine or drawing a magazine back out of your VR belt.
+        if (ReferenceEquals(m_HoldingInteractor, interactor) || IsStoredInBelt)
+            return true;
+
         if (requireEmptyPistolToGrab && !isSpecialFinalBullet)
         {
+            // Allow picking up floor magazines whenever your VR belt still has an open magazine slot!
+            if (BeltMagazineSlot.HasAnyEmptySlot())
+                return true;
+
             HolyPistolController pistol = HolyPistolController.Instance != null
                 ? HolyPistolController.Instance
                 : FindFirstObjectByType<HolyPistolController>();
@@ -242,6 +271,54 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
         return true;
     }
 
+    public void NotifyStoredInBelt(BeltMagazineSlot slot)
+    {
+        m_BeltSlot = slot;
+        m_HasBeenPickedUp = true;
+
+        if (visualHolder != null)
+        {
+            visualHolder.localPosition = m_VisualRestLocalPos;
+            visualHolder.localRotation = Quaternion.identity;
+        }
+
+        if (m_IdleGlowInstance != null)
+        {
+            m_IdleGlowInstance.SetActive(false);
+        }
+
+        if (m_GrabSphereCollider != null)
+        {
+            m_GrabSphereCollider.radius = beltStoredGrabRadius;
+        }
+    }
+
+    public void NotifyRemovedFromBelt(BeltMagazineSlot slot, float reinsertCooldownSeconds)
+    {
+        if (m_BeltSlot == slot)
+        {
+            m_BeltSlot = null;
+        }
+
+        if (reinsertCooldownSeconds > 0f)
+        {
+            m_BeltReinsertAllowedTime = Time.time + reinsertCooldownSeconds;
+        }
+
+        if (m_GrabSphereCollider != null)
+        {
+            m_GrabSphereCollider.radius = m_DefaultGrabSphereRadius;
+        }
+    }
+
+    public void ReleaseFromBeltIfStored()
+    {
+        if (m_BeltSlot != null)
+        {
+            m_BeltSlot.ForceReleaseStoredMagazine();
+        }
+    }
+
     public void InitializeFromSpawner(HolyBulletSpawner spawner, HolyBulletSpawnZone zone)
     {
         m_OwnerSpawner = spawner;
@@ -255,6 +332,24 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
         if (m_IsCollected)
             return;
 
+        // Belt sockets handle their own state via BeltMagazineSlot; never mark a belt-stored mag as held by a hand.
+        if (args.interactorObject is XRSocketInteractor)
+        {
+            m_HasBeenPickedUp = true;
+
+            if (visualHolder != null)
+            {
+                visualHolder.localPosition = m_VisualRestLocalPos;
+                visualHolder.localRotation = Quaternion.identity;
+            }
+
+            if (m_IdleGlowInstance != null)
+            {
+                m_IdleGlowInstance.SetActive(false);
+            }
+            return;
+        }
+
         if (collectionMode == PickupCollectionMode.InstantGrabOrTouch)
         {
             TryCollectForPistol(args.interactorObject, null);
@@ -262,6 +357,7 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
         }
 
         m_HoldingInteractor = args.interactorObject;
+        m_LastHoldingInteractor = args.interactorObject;
         m_HasBeenPickedUp = true;
 
         if (visualHolder != null)
@@ -288,6 +384,7 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
         if (ReferenceEquals(args.interactorObject, m_HoldingInteractor))
         {
             m_HoldingInteractor = null;
+            m_LastHandReleaseTime = Time.time;
         }
     }
 
@@ -317,6 +414,7 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
 
         m_IsCollected = true;
         ActivePickups.Remove(this);
+        ReleaseFromBeltIfStored();
 
         if (m_HoldingInteractor != null && m_Interactable != null && m_Interactable.interactionManager != null)
         {
@@ -384,6 +482,7 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
 
         m_IsCollected = true;
         ActivePickups.Remove(this);
+        ReleaseFromBeltIfStored();
 
         if (grabbingInteractor is Component interactorComp)
         {

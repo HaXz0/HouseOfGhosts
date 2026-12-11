@@ -170,6 +170,7 @@ public class HolyBulletSpawner : MonoBehaviour
                 {
                     if (m_ActiveBullets[i] != null && !m_ActiveBullets[i].IsSpecialFinalBullet)
                     {
+                        m_ActiveBullets[i].ReleaseFromBeltIfStored();
                         Destroy(m_ActiveBullets[i].gameObject);
                     }
                 }
@@ -229,6 +230,7 @@ public class HolyBulletSpawner : MonoBehaviour
         {
             if (m_ActiveBullets[i] != null)
             {
+                m_ActiveBullets[i].ReleaseFromBeltIfStored();
                 Destroy(m_ActiveBullets[i].gameObject);
             }
         }

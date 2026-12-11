@@ -1089,7 +1089,6 @@ GameObject:
   - component: {fileID: 4864137539471772788}
   - component: {fileID: 8278884211747745524}
   - component: {fileID: 400433269952744198}
-  - component: {fileID: 3310395544753770417}
   - component: {fileID: 2167661179495693476}
   - component: {fileID: 9144259431642550507}
   - component: {fileID: 1588747490500375528}
@@ -1297,35 +1296,6 @@ MonoBehaviour:
   m_LimitAngularVelocity: 0
   m_MaxLinearVelocityDelta: 10
   m_MaxAngularVelocityDelta: 20
---- !u!114 &3310395544753770417
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7711543507073504667}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: b41896d0cb338984a8a6d0e862cb5cc4, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::FlashlightRecoveryHighlight
-  highlightStartDistance: 3.5
-  fullHighlightDistance: 5
-  highlightWhenBehindWall: 1
-  wallOccludedMinDistance: 1.8
-  wallLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  outlineColor: {r: 1, g: 0.85, b: 0.25, a: 1}
-  outlineWidth: 0.0035
-  fresnelRimSharpness: 3.2
-  fresnelRimIntensity: 1.25
-  pulseFrequency: 2.2
-  xrayOutlineShader: {fileID: 4800000, guid: aa8930f3b70265040b52e5fbeab0a72e, type: 3}
-  isHighlighted: 0
-  isBehindWall: 0
-  currentHorizontalDistance: 0
-  playerHead: {fileID: 0}
 --- !u!114 &2167661179495693476
 MonoBehaviour:
   m_ObjectHideFlags: 0
