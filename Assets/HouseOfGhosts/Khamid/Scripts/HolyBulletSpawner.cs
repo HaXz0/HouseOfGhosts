@@ -77,6 +77,7 @@ public class HolyBulletSpawner : MonoBehaviour
     private readonly RaycastHit[] m_RayBuffer = new RaycastHit[12];
     private int m_PendingRespawnCoroutines = 0;
     private Transform m_RuntimeBulletsContainer;
+    private bool m_SpawningPaused = false;
 
     public int ActiveWorldBulletCount => m_ActiveBullets.Count;
     public int MaxActiveWorldBullets => maxActiveWorldBullets;
@@ -146,9 +147,35 @@ public class HolyBulletSpawner : MonoBehaviour
             Debug.Log($"[HolyBulletSpawner] Bullet collected from '{zoneLabel}' (Active world bullets: {activeWorldBulletCount}/{maxActiveWorldBullets} | Total found: {totalBulletsCollected}). Spawning replacement in a different area...");
         }
 
-        if (gameObject.activeInHierarchy)
+        if (gameObject.activeInHierarchy && !m_SpawningPaused)
         {
             StartCoroutine(RespawnReplacementAfterDelay(sourceZone));
+        }
+    }
+
+    /// <summary>
+    /// Pauses normal magazine spawning (e.g., during Round 6) and optionally removes active normal floor pickups.
+    /// </summary>
+    public void SetSpawningPaused(bool paused, bool clearActiveNormalPickups = false)
+    {
+        m_SpawningPaused = paused;
+        if (paused)
+        {
+            StopAllCoroutines();
+            m_PendingRespawnCoroutines = 0;
+
+            if (clearActiveNormalPickups)
+            {
+                for (int i = m_ActiveBullets.Count - 1; i >= 0; i--)
+                {
+                    if (m_ActiveBullets[i] != null && !m_ActiveBullets[i].IsSpecialFinalBullet)
+                    {
+                        Destroy(m_ActiveBullets[i].gameObject);
+                    }
+                }
+                m_ActiveBullets.Clear();
+                activeWorldBulletCount = 0;
+            }
         }
     }
 

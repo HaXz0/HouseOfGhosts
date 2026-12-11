@@ -1,0 +1,153 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="HolyPistolShowcaseHUD.uss" />
+
+    <!-- Full-screen overlay (PickingMode.Ignore so center 3D viewport stays 100% open for Orbit & Zoom!) -->
+    <ui:VisualElement name="hud-root" class="hud-root" picking-mode="Ignore">
+
+        <!-- ZONE A: TOP SURVIVAL HORROR HEADER BAR -->
+        <ui:VisualElement name="top-bar" class="top-bar" picking-mode="Ignore">
+            <ui:VisualElement name="title-panel" class="horror-panel title-panel">
+                <ui:VisualElement class="corner-tl" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-tr" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-bl" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-br" picking-mode="Ignore" />
+
+                <ui:VisualElement name="rec-dot" class="rec-dot" />
+                <ui:Label text="KAMER VOL SPOKEN" class="brand-title" />
+                <ui:VisualElement class="v-divider" />
+                <ui:Label text="Round 6 Finale · Part 2" class="brand-subtitle" />
+                <ui:VisualElement class="v-divider" />
+                <ui:Label name="lbl-timecode" text="00:00:00" class="timecode-label" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="top-right-cluster" class="top-right-cluster" picking-mode="Ignore">
+                <ui:VisualElement name="status-panel" class="horror-panel status-panel">
+                    <ui:VisualElement class="corner-tl" picking-mode="Ignore" />
+                    <ui:VisualElement class="corner-tr" picking-mode="Ignore" />
+                    <ui:VisualElement class="corner-bl" picking-mode="Ignore" />
+                    <ui:VisualElement class="corner-br" picking-mode="Ignore" />
+
+                    <ui:Label name="lbl-status-cam" text="3/4 Stage" class="status-cam" />
+                    <ui:VisualElement class="v-divider-compact" />
+                    <ui:Label name="lbl-status-spd" text="1.00x" class="status-spd" />
+                    <ui:VisualElement class="v-divider-compact" />
+                    <ui:Label name="lbl-status-phase" text="READY" class="status-dist" />
+                </ui:VisualElement>
+
+                <ui:Button name="btn-hide-hud" text="Hide HUD [H]" class="horror-btn hide-btn" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- ZONE B: LEFT SURVIVAL HORROR INSPECTOR PANEL -->
+        <ui:VisualElement name="middle-zone" class="middle-zone" picking-mode="Ignore">
+            <ui:VisualElement name="left-panel" class="horror-panel left-panel">
+                <ui:VisualElement class="corner-tl" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-tr" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-bl" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-br" picking-mode="Ignore" />
+
+                <!-- HERO FIRE FINAL SHOT CTA -->
+                <ui:VisualElement class="hero-fire-wrap" picking-mode="Ignore">
+                    <ui:VisualElement class="hero-fire-mist" picking-mode="Ignore" />
+                    <ui:Button name="btn-fire-shot" class="hero-fire-btn">
+                        <ui:VisualElement class="filigree-wing filigree-left" picking-mode="Ignore" />
+                        <ui:Label text="FIRE FINAL SHOT" class="hero-fire-label" picking-mode="Ignore" />
+                        <ui:VisualElement class="filigree-wing filigree-right" picking-mode="Ignore" />
+                    </ui:Button>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="sub-fire-row">
+                    <ui:Button name="btn-stop-finale" text="Reset Stage" class="horror-btn" />
+                    <ui:Label text="[SPACE]" class="space-hint" />
+                </ui:VisualElement>
+
+                <!-- SECTION: SPECIAL BULLET TARGET -->
+                <ui:VisualElement class="section-header">
+                    <ui:Label text="Special Shot Target" class="section-title" />
+                    <ui:VisualElement class="section-rule" />
+                </ui:VisualElement>
+                <ui:VisualElement class="control-row">
+                    <ui:Button name="btn-tgt-boss" text="Boss Finale (1-5)" class="horror-btn is-active" />
+                </ui:VisualElement>
+                <ui:VisualElement class="control-row">
+                    <ui:Button name="btn-tgt-wall" text="Wall Crater Miss" class="horror-btn btn-gap-right" />
+                    <ui:Button name="btn-tgt-cloak" text="Invisible Ghost" class="horror-btn" />
+                </ui:VisualElement>
+
+                <!-- SECTION: SOLO PHASE PREVIEW -->
+                <ui:VisualElement class="section-header">
+                    <ui:Label text="Solo Phase Preview" class="section-title" />
+                    <ui:VisualElement class="section-rule" />
+                </ui:VisualElement>
+                <ui:VisualElement class="layers-well">
+                    <ui:Button name="btn-phase-1" text="P1 Cross" class="layer-chip chip-gap-right" />
+                    <ui:Button name="btn-phase-2" text="P2 Rings" class="layer-chip chip-gap-right" />
+                    <ui:Button name="btn-phase-3" text="P3 Cage" class="layer-chip" />
+                </ui:VisualElement>
+                <ui:VisualElement class="layers-well">
+                    <ui:Button name="btn-phase-4" text="P4 Crush" class="layer-chip chip-gap-right" />
+                    <ui:Button name="btn-phase-5" text="P5 Black Hole" class="layer-chip" />
+                </ui:VisualElement>
+
+                <!-- SECTION: CRIMSON PICKUP & BARREL AURA -->
+                <ui:VisualElement class="section-header">
+                    <ui:Label text="Crimson Mag &amp; Barrel" class="section-title" />
+                    <ui:VisualElement class="section-rule" />
+                </ui:VisualElement>
+                <ui:VisualElement class="control-row">
+                    <ui:Button name="btn-aux-aura" class="horror-btn btn-gap-right is-active">
+                        <ui:VisualElement class="toggle-dot" picking-mode="Ignore" />
+                        <ui:Label text="Crimson Aura" class="btn-label" picking-mode="Ignore" />
+                    </ui:Button>
+                    <ui:Button name="btn-aux-pickup" class="horror-btn is-active">
+                        <ui:VisualElement class="toggle-dot" picking-mode="Ignore" />
+                        <ui:Label text="Red Mag Glow" class="btn-label" picking-mode="Ignore" />
+                    </ui:Button>
+                </ui:VisualElement>
+                <ui:VisualElement class="control-row">
+                    <ui:Button name="btn-aux-burst" text="Trigger Red Pickup Burst" class="horror-btn" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- ZONE C: FLOATING BOTTOM CAMERA & SLOW-MO PLAYBACK BAR -->
+        <ui:VisualElement name="bottom-zone" class="bottom-zone" picking-mode="Ignore">
+            <ui:VisualElement class="orbit-hint-row" picking-mode="Ignore">
+                <ui:Label text="Right-Drag Orbit  ·  Scroll Zoom  ·  [SPACE] Fire  ·  R Reset Camera" class="orbit-hint" picking-mode="Ignore" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="bottom-bar" class="horror-panel bottom-bar">
+                <ui:VisualElement class="corner-tl" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-tr" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-bl" picking-mode="Ignore" />
+                <ui:VisualElement class="corner-br" picking-mode="Ignore" />
+
+                <ui:Label text="Camera" class="bar-group-label" />
+                <ui:Button name="btn-cam-1" text="1 3/4" class="horror-chip is-active" />
+                <ui:Button name="btn-cam-2" text="2 Front" class="horror-chip" />
+                <ui:Button name="btn-cam-3" text="3 Side" class="horror-chip" />
+                <ui:Button name="btn-cam-4" text="4 Close" class="horror-chip" />
+                <ui:Button name="btn-cam-5" text="5 Wall" class="horror-chip" />
+                <ui:Button name="btn-cam-6" text="6 Pistol" class="horror-chip horror-chip-last" />
+
+                <ui:VisualElement class="bottom-divider" />
+
+                <ui:Label text="Speed" class="bar-group-label" />
+                <ui:Button name="btn-spd-100" text="1.0x" class="horror-chip is-active" />
+                <ui:Button name="btn-spd-050" text="0.5x" class="horror-chip" />
+                <ui:Button name="btn-spd-025" text="0.25x" class="horror-chip" />
+                <ui:Button name="btn-spd-010" text="0.1x" class="horror-chip horror-chip-last" />
+
+                <ui:VisualElement class="bottom-divider" />
+
+                <ui:Button name="btn-pause" text="Pause [P]" class="horror-chip" />
+                <ui:Button name="btn-step" text="+1F [.]" class="horror-chip" />
+                <ui:Button name="btn-clear" text="Clear" class="horror-chip horror-chip-last" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+    </ui:VisualElement>
+
+    <!-- Floating Restore Pill when HUD is hidden via [H] -->
+    <ui:Button name="btn-show-hud" text="Show HUD [H]" class="collapsed-hud-btn is-hidden" />
+</ui:UXML>

@@ -4676,7 +4676,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2167661179495693476, guid: d374b4cb9c6665f4494b5d9f847510f7, type: 3}
       propertyPath: startingAmmo
-      value: 2
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 2167661179495693476, guid: d374b4cb9c6665f4494b5d9f847510f7, type: 3}
+      propertyPath: maxAmmoCapacity
+      value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 2167661179495693476, guid: d374b4cb9c6665f4494b5d9f847510f7, type: 3}
       propertyPath: visualModelPrefab
@@ -6038,6 +6042,17 @@ MonoBehaviour:
   isBehindWall: 0
   currentHorizontalDistance: 0
   playerHead: {fileID: 0}
+--- !u!114 &1217290896 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 6354837972167878575, guid: 31dc92f2c7ef2bdaf8e1e1f0d23f9128, type: 3}
+  m_PrefabInstance: {fileID: 1217290884}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1217290885}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5d69c66291e64464b89a5da4819e5e9d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
 --- !u!1 &1227492364
 GameObject:
   m_ObjectHideFlags: 0
@@ -6347,6 +6362,8 @@ GameObject:
   - component: {fileID: 1243551061}
   - component: {fileID: 1243551063}
   - component: {fileID: 1243551064}
+  - component: {fileID: 1243551066}
+  - component: {fileID: 1243551065}
   m_Layer: 0
   m_Name: RoundManager
   m_TagString: Untagged
@@ -6489,6 +6506,113 @@ MonoBehaviour:
   vignetteShader: {fileID: 4800000, guid: 8e4c1927a5b34f109d2c6e81a0b74c35, type: 3}
   dangerMeter: {fileID: 1243551063}
   targetCamera: {fileID: 0}
+--- !u!114 &1243551065
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1243551060}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5ab858c1504da604eb7511b528492d6b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Round6FinaleManager
+  finalRoundNumber: 6
+  disableFlashlightInFinalRound: 1
+  blockNormalBulletsInFinalRound: 1
+  specialBulletMissRespawnDelay: 2.5
+  specialFinalBulletPrefab: {fileID: 7131867036026469117, guid: c5410165c9a07a1428b5599b6851b887, type: 3}
+  preferredSpecialSpawnPoints: []
+  roundManager: {fileID: 1243551061}
+  dangerMeter: {fileID: 1243551063}
+  ghostAI: {fileID: 97822603}
+  ghostTarget: {fileID: 97822598}
+  bulletSpawner: {fileID: 642812803}
+  holyPistol: {fileID: 1871123443}
+  flashlightController: {fileID: 1217290896}
+  flashlightDetector: {fileID: 1217290886}
+  finaleSequence: {fileID: 1243551066}
+  playerHead: {fileID: 0}
+  enableKeyboardTestShortcuts: 1
+  isRound6Active: 0
+  isFinaleSequencePlaying: 0
+  onRound6Started:
+    m_PersistentCalls:
+      m_Calls: []
+  onFlashlightFailed:
+    m_PersistentCalls:
+      m_Calls: []
+  onSpecialFinalBulletSpawned:
+    m_PersistentCalls:
+      m_Calls: []
+  onSpecialFinalBulletMissed:
+    m_PersistentCalls:
+      m_Calls: []
+--- !u!114 &1243551066
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1243551060}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e36f87490d790fe4c80a9ec73d26c806, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Round6FinaleSequence
+  p1SuperHolyCrossPrefab: {fileID: 9076429187670460292, guid: b13f01508afe7454d83aba018ded4b92, type: 3}
+  p1GoldenExplosionWavePrefab: {fileID: 802490401984649900, guid: 95716fa6607915a43b164f95eca692e9, type: 3}
+  p1CrimsonVortexRingPrefab: {fileID: 5009712439521662878, guid: b4b972492645d7242a6533a5cdcf80d0, type: 3}
+  p1CrimsonRisingDustPrefab: {fileID: 7367757724151573302, guid: fc74c01186fb7d64f8087092886d0378, type: 3}
+  p1AngrySpectralFacePrefab: {fileID: 616274094940035982, guid: dd40c1e6fe723bf40bae2791ca1aab8e, type: 3}
+  p2BottomCrimsonSpikeRingPrefab: {fileID: 1494823139465381721, guid: a68ad79ee8542c447a9a218c846ed90e, type: 3}
+  p2TopCrimsonHaloRingPrefab: {fileID: 6758289469659125733, guid: c523b381be98e0345ab6a098a3143f20, type: 3}
+  p3CrimsonCageBarsPrefab: {fileID: 8251536804733903401, guid: be9d6477538275e43befad281e184044, type: 3}
+  p3CageStruggleSparksPrefab: {fileID: 6829674406986077217, guid: d557bd5f7071f5e4689c98d0f314bf7c, type: 3}
+  p4DisintegrationWhitePrefab: {fileID: 2038158879220536411, guid: e35ec1c56bfa856468124da4cfe4c056, type: 3}
+  p4DisintegrationRedPrefab: {fileID: 2462336647715829905, guid: a7077dedd186ecd49b0de5b41bae5885, type: 3}
+  p5HolyExplosionBurstPrefab: {fileID: 5352547004377363869, guid: 8064734c15a5b1b4b922645bbeb893d8, type: 3}
+  p5BlackHoleSingularityPrefab: {fileID: 2274516753835060443, guid: addecd8fa64373743a10414c45276cb3, type: 3}
+  phase1CrossDuration: 2.25
+  phase2RingsDuration: 1.45
+  phase3CageStruggleDuration: 2.4
+  phase4ZCrushDuration: 2.5
+  phase5HolyExplosionDuration: 0.62
+  phase5BlackHoleVacuumDuration: 1.5
+  phase1VortexSpinSpeed: 1320
+  cageRingBaseSpinSpeed: 1080
+  cageRingMaxCrushSpinSpeed: 1880
+  cageHeight: 1.88
+  ghostStruggleRadius: 0.42
+  crushDirection: 0
+  cageFinalYScale: 0.06
+  topDownRadialSqueeze: 0.75
+  crushedSingularityHeight: 1.05
+  cageFinalZScale: 0.015
+  cageFinalXPinchScale: 0.18
+  enableControllerHaptics: 1
+  onPhase1CrossImpact:
+    m_PersistentCalls:
+      m_Calls: []
+  onPhase2RingsSpawned:
+    m_PersistentCalls:
+      m_Calls: []
+  onPhase3CageLocked:
+    m_PersistentCalls:
+      m_Calls: []
+  onPhase4CrushAndScreamStarted:
+    m_PersistentCalls:
+      m_Calls: []
+  onPhase5HolyExplosion:
+    m_PersistentCalls:
+      m_Calls: []
+  onPhase5BlackHoleCollapse:
+    m_PersistentCalls:
+      m_Calls: []
+  onFinaleComplete:
+    m_PersistentCalls:
+      m_Calls: []
 --- !u!1 &1249617917
 GameObject:
   m_ObjectHideFlags: 0
@@ -8844,6 +8968,17 @@ Transform:
   m_Children: []
   m_Father: {fileID: 642812804}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1871123443 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2167661179495693476, guid: d374b4cb9c6665f4494b5d9f847510f7, type: 3}
+  m_PrefabInstance: {fileID: 848894083}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 624a466777f6b964bbedece88e42d2c8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::HolyPistolController
 --- !u!1 &1880602804
 GameObject:
   m_ObjectHideFlags: 0

@@ -95,6 +95,7 @@ public class FlashlightCaptureDetector : MonoBehaviour
     private float m_SmoothedBeamReach = 8.0f;
     private float m_UvVisualBlend = 0f;
     private bool m_AtmosphereInitialized = false;
+    private bool m_DisabledForRound6 = false;
 
     private static Mesh s_SharedUnitConeMesh;
     private static Material s_FallbackConeMaterial;
@@ -148,8 +149,23 @@ public class FlashlightCaptureDetector : MonoBehaviour
         SetAtmosphereVisualsActive(false);
     }
 
+    public void SetDisabledForRound6(bool disabled)
+    {
+        m_DisabledForRound6 = disabled;
+        if (disabled)
+        {
+            SetAtmosphereVisualsActive(false);
+        }
+    }
+
     private void Update()
     {
+        if (m_DisabledForRound6)
+        {
+            SetAtmosphereVisualsActive(false);
+            return;
+        }
+
         if (beamLight == null)
         {
             FindBeamLightIfNeeded();

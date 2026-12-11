@@ -255,6 +255,7 @@ public class GhostTarget : MonoBehaviour
     private bool m_IsIlluminatedThisFrame = false;
     private bool m_IsUVIlluminatedThisFrame = false;
     private bool m_IsCaptured = false;
+    private bool m_IsInFinalBanishmentSequence = false;
 
     private Collider m_Collider;
     private readonly List<RendererCache> m_CachedRenderers = new List<RendererCache>();
@@ -309,6 +310,8 @@ public class GhostTarget : MonoBehaviour
     private static readonly int s_RimIntensityId = Shader.PropertyToID("_RimIntensity");
     private static readonly int s_CaptureStrainId = Shader.PropertyToID("_CaptureStrain");
     private static readonly int s_StrainCrackColorId = Shader.PropertyToID("_StrainCrackColor");
+    private static readonly int s_FinaleMagmaModeId = Shader.PropertyToID("_FinaleMagmaMode");
+    private static readonly int s_FinaleCoreEnergyId = Shader.PropertyToID("_FinaleCoreEnergy");
 
     public float CurrentProgressNormalized => Mathf.Clamp01(m_CurrentCaptureTime / Mathf.Max(0.1f, requiredCaptureDuration));
     public float CurrentBeamSlowNormalized => Mathf.Clamp01(m_CurrentBeamSlow);
@@ -479,6 +482,9 @@ public class GhostTarget : MonoBehaviour
         if (m_IsCaptured)
         {
             TickStoppedPeelingCleanup();
+
+            if (m_IsInFinalBanishmentSequence)
+                return;
 
             if (m_IsPlayingCaptureVanish)
             {
@@ -772,6 +778,113 @@ public class GhostTarget : MonoBehaviour
 
         CaptureGhost(isHolyPistolKill: true);
         return true;
+    }
+
+    /// <summary>
+    /// Called by HolyPistolController when struck by the Round 6 crimson Special Final Bullet.
+    /// Bypasses flashlight exposure, hands visual choreography over to Round6FinaleSequence,
+    /// and completes Capture 6 / 6 once the black hole vanishes!
+    /// </summary>
+    public bool CaptureBySpecialFinalBullet(Vector3 hitPoint, Vector3 shotDirection)
+    {
+        if (m_IsCaptured || m_IsInFinalBanishmentSequence || !gameObject.activeInHierarchy)
+            return false;
+
+        m_IsCaptured = true;
+        m_IsInFinalBanishmentSequence = true;
+        m_IsPlayingCaptureVanish = false;
+        m_CurrentCaptureTime = requiredCaptureDuration;
+        m_CurrentBeamSlow = 0f;
+        m_BeamSlowLingerTimer = 0f;
+        m_WallPhaseBlend = 0f;
+        m_DebugPreviewPeelTimer = 0f;
+
+        StopPeelingVfx(clearImmediately: true);
+
+        if (m_Collider != null)
+        {
+            m_Collider.enabled = false;
+        }
+
+        onCaptureProgress?.Invoke(1f);
+        onCapturedByHolyPistol?.Invoke();
+
+        Round6FinaleManager finaleMgr = Round6FinaleManager.Instance != null
+            ? Round6FinaleManager.Instance
+            : FindFirstObjectByType<Round6FinaleManager>();
+
+        if (finaleMgr != null && finaleMgr.BeginBossFinale(this, hitPoint, CompleteFinalBanishmentCapture))
+        {
+            Debug.Log($"[{gameObject.name}] *** ROUND 6 SPECIAL FINAL BULLET HIT! Launching 5-stage Boss Banishment Finale! ***");
+            return true;
+        }
+
+        // Fallback if no Round6FinaleManager is in the scene
+        CompleteFinalBanishmentCapture();
+        return true;
+    }
+
+    private void CompleteFinalBanishmentCapture()
+    {
+        m_IsInFinalBanishmentSequence = false;
+        m_IsPlayingCaptureVanish = false;
+        transform.localScale = m_RestingScale;
+        onGhostCaptured?.Invoke();
+        FinishCaptureHide();
+    }
+
+    /// <summary>
+    /// Allows Round6FinaleSequence to directly drive GhostSpectralPresence.shader during Phase 2-4
+    /// (bottom-up materialization, crimson struggle rim, white-red fracture cracks, and 1->0 disintegration).
+    /// </summary>
+    public void SetFinaleVisualOverride(
+        float visibility01,
+        float strain01,
+        Color rimColor,
+        Color crackColor,
+        Color emissionColor,
+        bool useBottomUpWipe,
+        float finaleMagmaMode = 0f,
+        float finaleCoreEnergy = 0f)
+    {
+        float clampedVis = Mathf.Clamp01(visibility01);
+        m_SpectralVisibility = clampedVis;
+
+        for (int i = 0; i < m_CachedRenderers.Count; i++)
+        {
+            RendererCache entry = m_CachedRenderers[i];
+            if (entry.Renderer == null)
+                continue;
+
+            bool show = clampedVis > 0.005f;
+            entry.Renderer.enabled = show;
+            entry.Renderer.shadowCastingMode = ShadowCastingMode.Off;
+
+            if (!show)
+                continue;
+
+            entry.Renderer.GetPropertyBlock(m_PropBlock);
+            if (entry.OriginalTexture != null)
+            {
+                m_PropBlock.SetTexture(s_BaseMapId, entry.OriginalTexture);
+            }
+
+            m_PropBlock.SetColor(s_BaseColorId, entry.OriginalColor);
+            m_PropBlock.SetColor(s_ColorId, entry.OriginalColor);
+            m_PropBlock.SetFloat(s_VisibilityId, clampedVis);
+            m_PropBlock.SetFloat(s_WipeModeId, useBottomUpWipe ? 1.0f : 0.0f);
+            m_PropBlock.SetFloat(s_LocalBoundsMinYId, entry.LocalMinY);
+            m_PropBlock.SetFloat(s_LocalBoundsMaxYId, entry.LocalMaxY);
+            m_PropBlock.SetColor(s_DissolveEdgeColorId, rimColor * 1.4f);
+            m_PropBlock.SetColor(s_RimColorId, rimColor);
+            m_PropBlock.SetFloat(s_RimIntensityId, 2.2f);
+            m_PropBlock.SetColor(s_EmissionColorId, emissionColor);
+            m_PropBlock.SetFloat(s_CaptureStrainId, Mathf.Clamp01(strain01));
+            m_PropBlock.SetColor(s_StrainCrackColorId, crackColor);
+            m_PropBlock.SetFloat(s_FinaleMagmaModeId, Mathf.Clamp01(finaleMagmaMode));
+            m_PropBlock.SetFloat(s_FinaleCoreEnergyId, Mathf.Clamp01(finaleCoreEnergy));
+            entry.Renderer.SetPropertyBlock(m_PropBlock);
+        }
     }
 
     /// <summary>
@@ -1717,6 +1830,8 @@ public class GhostTarget : MonoBehaviour
             m_PropBlock.SetFloat(s_RimIntensityId, activeRimIntensity);
             m_PropBlock.SetFloat(s_CaptureStrainId, strain);
             m_PropBlock.SetColor(s_StrainCrackColorId, strainCrackColor);
+            m_PropBlock.SetFloat(s_FinaleMagmaModeId, 0f);
+            m_PropBlock.SetFloat(s_FinaleCoreEnergyId, 0f);
 
             if (m_WallPhaseBlend > 0.01f)
             {

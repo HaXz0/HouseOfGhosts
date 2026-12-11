@@ -48,6 +48,7 @@ public class GhostAI : MonoBehaviour
     [SerializeField] private bool isBlindSpotStalking = false;
     [SerializeField] private bool isFrozenInBlindSpotStare = false;
     [SerializeField] private float currentSpectralVisibility = 0f;
+    private bool m_IsRound6FinalConfrontation = false;
 
     [Header("Stage 1: Cloak & Supernatural Materialization")]
     [Tooltip("If true, the ghost is completely invisible while Hidden and materializes smoothly when discovered.")]
@@ -747,6 +748,18 @@ public class GhostAI : MonoBehaviour
     // =========================================================================
     private void UpdateCloakAndSpectralPresence()
     {
+        if (m_IsRound6FinalConfrontation)
+        {
+            isCloakedWhileFleeing = false;
+            if (m_GhostTarget != null)
+                m_GhostTarget.SetCloakCaptureImmunity(false);
+
+            float eeriePulse = 0.86f + 0.10f * Mathf.Sin(Time.time * 4.5f);
+            currentSpectralVisibility = eeriePulse;
+            PushSpectralStateToTarget(eeriePulse, false, new Color(1.0f, 0.14f, 0.12f, 1.0f), 1.85f);
+            return;
+        }
+
         if (!cloakWhileHidden)
         {
             isCloakedWhileFleeing = false;
@@ -3887,6 +3900,31 @@ public class GhostAI : MonoBehaviour
         }
 
         return bestSpot != null ? bestSpot : m_CurrentSpot;
+    }
+
+    /// <summary>
+    /// Called by Round6FinaleManager when Round 6 begins (flashlight disabled) so the ghost
+    /// stays eerily visible with a crimson-spectral aura instead of cloaking 100% invisible.
+    /// </summary>
+    public void SetRound6FinalConfrontation(bool enabled)
+    {
+        m_IsRound6FinalConfrontation = enabled;
+        if (enabled)
+        {
+            isCloakedWhileFleeing = false;
+            if (m_GhostTarget != null)
+            {
+                m_GhostTarget.SetCloakCaptureImmunity(false);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Freezes all GhostAI movement and stealth behaviors while Round6FinaleSequence traps and banishes the ghost.
+    /// </summary>
+    public void EnterFinalBanishmentTrap()
+    {
+        OnCaptured();
     }
 
     private void OnCaptured()

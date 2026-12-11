@@ -73,6 +73,8 @@ public class DangerMeter : MonoBehaviour
     [Header("Debug")]
     [SerializeField] private bool showDebugLogs = true;
 
+    private bool m_PausedForFinale = false;
+
     public GameDifficulty CurrentDifficulty => difficulty;
     public float CurrentMeter => currentMeter;
     public float MaxMeter => maxMeter;
@@ -114,10 +116,19 @@ public class DangerMeter : MonoBehaviour
         }
     }
 
+    public void SetPausedForFinale(bool paused)
+    {
+        m_PausedForFinale = paused;
+        if (paused)
+        {
+            isPlayerInDanger = false;
+        }
+    }
+
     private void Update()
     {
-        // Stop updating if the player already lost or already won all 6 rounds
-        if (isMeterEmpty)
+        // Stop updating if paused for Round 6 finale, already lost, or already won all 6 rounds
+        if (isMeterEmpty || m_PausedForFinale)
             return;
 
         if (RoundManager.Instance != null && RoundManager.Instance.IsGameWon)

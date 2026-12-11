@@ -17,7 +17,10 @@ public class HolyPistolController : MonoBehaviour
         None = 0,
         WallOrSurface = 1,
         ExposedGhost = 2,
-        CloakedGhost = 3
+        CloakedGhost = 3,
+        SpecialFinalGhost = 4,
+        SpecialFinalWall = 5,
+        SpecialFinalCloak = 6
     }
 
     public struct ShotVfxData
@@ -148,6 +151,7 @@ public class HolyPistolController : MonoBehaviour
     [SerializeField] private int currentAmmo = 2;
     [SerializeField] private bool hasMagazineInserted = true;
     [SerializeField] private bool isChambered = true;
+    [SerializeField] private bool hasSpecialFinalBulletLoaded = false;
     [SerializeField] private float cooldownRemaining = 0f;
     [SerializeField] private bool isReadyToFire = true;
 
@@ -236,6 +240,7 @@ public class HolyPistolController : MonoBehaviour
     public bool RequireSlideRackAfterEveryShot => requireSlideRackAfterEveryShot;
     public bool HasMagazineInserted => hasMagazineInserted;
     public bool IsChambered => isChambered;
+    public bool HasSpecialFinalBulletLoaded => hasSpecialFinalBulletLoaded;
     public bool NeedsSlideRack => requireManualReload && hasMagazineInserted && currentAmmo > 0 && !isChambered;
     public bool CanPickUpNewMagazine => currentAmmo <= 0;
     public bool IsAmmoFull => currentAmmo >= maxAmmoCapacity;
@@ -454,23 +459,39 @@ public class HolyPistolController : MonoBehaviour
     /// </summary>
     public int EjectSeatedMagazineAndReturnMagBullets()
     {
+        return EjectSeatedMagazineAndReturnMagBullets(out _);
+    }
+
+    public int EjectSeatedMagazineAndReturnMagBullets(out bool removedWasSpecialFinal)
+    {
+        removedWasSpecialFinal = false;
         if (!hasMagazineInserted)
             return 0;
 
         int chamberRound = (requireManualReload && isChambered && currentAmmo > 0) ? 1 : 0;
         int removedMagBullets = Mathf.Max(0, currentAmmo - chamberRound);
 
+        if (hasSpecialFinalBulletLoaded && (chamberRound == 0 || removedMagBullets > 0))
+        {
+            removedWasSpecialFinal = true;
+            if (chamberRound == 0)
+            {
+                hasSpecialFinalBulletLoaded = false;
+            }
+        }
+
         hasMagazineInserted = false;
         currentAmmo = chamberRound;
         if (currentAmmo <= 0)
         {
             isChambered = false;
+            hasSpecialFinalBulletLoaded = false;
         }
 
         isReadyToFire = CanFire;
         if (showDebugLogs)
         {
-            Debug.Log($"[{gameObject.name}] Magazine ejected ({removedMagBullets} bullet(s) in mag, {currentAmmo}/{maxAmmoCapacity} remaining in pistol).");
+            Debug.Log($"[{gameObject.name}] Magazine ejected ({removedMagBullets} bullet(s) in mag, special={removedWasSpecialFinal}, {currentAmmo}/{maxAmmoCapacity} remaining in pistol).");
         }
         onAmmoChanged?.Invoke(currentAmmo, maxAmmoCapacity);
         return removedMagBullets;
@@ -480,22 +501,37 @@ public class HolyPistolController : MonoBehaviour
     /// Seats a magazine into the open magwell during manual reload.
     /// If no round is chambered yet, the slide must still be racked back and forward to chamber round #1 before firing!
     /// </summary>
-    public bool LoadFreshMagazineIntoMagwell(int magBullets)
+    public bool LoadFreshMagazineIntoMagwell(int magBullets, bool isSpecialFinalMagazine = false)
     {
         if (hasMagazineInserted || magBullets < 0)
             return false;
 
         hasMagazineInserted = true;
-        int chamberRound = (requireManualReload && isChambered && currentAmmo > 0) ? 1 : 0;
-        currentAmmo = Mathf.Clamp(chamberRound + magBullets, 0, maxAmmoCapacity);
+        if (isSpecialFinalMagazine)
+        {
+            // Loading the Round 6 crimson Special Final Magazine replaces any remaining normal round with the Special Final Bullet.
+            hasSpecialFinalBulletLoaded = true;
+            isChambered = false;
+            currentAmmo = Mathf.Clamp(Mathf.Max(1, magBullets), 1, maxAmmoCapacity);
+        }
+        else
+        {
+            int chamberRound = (requireManualReload && isChambered && currentAmmo > 0) ? 1 : 0;
+            currentAmmo = Mathf.Clamp(chamberRound + magBullets, 0, maxAmmoCapacity);
+            if (chamberRound == 0)
+            {
+                hasSpecialFinalBulletLoaded = false;
+            }
+        }
         isReadyToFire = CanFire;
 
         if (showDebugLogs)
         {
+            string label = isSpecialFinalMagazine ? "CRIMSON SPECIAL FINAL MAGAZINE" : "Magazine";
             string chamberHint = (!isChambered && currentAmmo > 0)
-                ? " Pull the slide back and forward to chamber."
+                ? " Pull EmptySlide back and forward to chamber."
                 : string.Empty;
-            Debug.Log($"[{gameObject.name}] Magazine inserted ({currentAmmo}/{maxAmmoCapacity}).{chamberHint}");
+            Debug.Log($"[{gameObject.name}] {label} inserted ({currentAmmo}/{maxAmmoCapacity}).{chamberHint}");
         }
 
         onAmmoChanged?.Invoke(currentAmmo, maxAmmoCapacity);
@@ -600,8 +636,16 @@ public class HolyPistolController : MonoBehaviour
             return false;
         }
 
+        bool firedSpecialFinalShot = hasSpecialFinalBulletLoaded;
         currentAmmo--;
         bool wasLastBullet = currentAmmo <= 0;
+        if (wasLastBullet || firedSpecialFinalShot)
+        {
+            if (currentAmmo <= 0)
+            {
+                hasSpecialFinalBulletLoaded = false;
+            }
+        }
         if (requireManualReload && (wasLastBullet || requireSlideRackAfterEveryShot))
         {
             isChambered = false;
@@ -617,7 +661,12 @@ public class HolyPistolController : MonoBehaviour
         Vector3 direction = muzzle.forward;
 
         Vector3 hitPoint = origin + direction * shotRange;
-        bool didBanishGhost = EvaluateShotHit(origin, direction, ref hitPoint, out Vector3 hitNormal, out bool blockedByCloak, out ShotHitOutcome hitOutcome);
+        bool didBanishGhost = EvaluateShotHit(origin, direction, firedSpecialFinalShot, ref hitPoint, out Vector3 hitNormal, out bool blockedByCloak, out ShotHitOutcome hitOutcome);
+
+        if (firedSpecialFinalShot && !didBanishGhost && Round6FinaleManager.Instance != null)
+        {
+            Round6FinaleManager.Instance.NotifySpecialBulletMissed();
+        }
 
         m_LastShotStart = origin;
         m_LastShotEnd = hitPoint;
@@ -670,6 +719,7 @@ public class HolyPistolController : MonoBehaviour
     private bool EvaluateShotHit(
         Vector3 origin,
         Vector3 direction,
+        bool isSpecialFinalShot,
         ref Vector3 hitPoint,
         out Vector3 hitNormal,
         out bool blockedByCloak,
@@ -728,15 +778,7 @@ public class HolyPistolController : MonoBehaviour
         {
             hitPoint = directGhostPoint;
             hitNormal = directGhostNormal;
-            if (directGhostHit.CaptureByHolyPistol(hitPoint, direction))
-            {
-                outcome = ShotHitOutcome.ExposedGhost;
-                return true;
-            }
-
-            blockedByCloak = !directGhostHit.IsCaptured;
-            outcome = blockedByCloak ? ShotHitOutcome.CloakedGhost : ShotHitOutcome.None;
-            return false;
+            return ResolveGhostTargetHit(directGhostHit, hitPoint, direction, isSpecialFinalShot, out blockedByCloak, out outcome);
         }
 
         hitPoint = closestWallPoint;
@@ -775,19 +817,63 @@ public class HolyPistolController : MonoBehaviour
             {
                 hitPoint = bestPoint;
                 hitNormal = bestNormal;
-                if (bestGhost.CaptureByHolyPistol(hitPoint, direction))
-                {
-                    outcome = ShotHitOutcome.ExposedGhost;
-                    return true;
-                }
-
-                blockedByCloak = !bestGhost.IsCaptured;
-                outcome = blockedByCloak ? ShotHitOutcome.CloakedGhost : ShotHitOutcome.None;
-                return false;
+                return ResolveGhostTargetHit(bestGhost, hitPoint, direction, isSpecialFinalShot, out blockedByCloak, out outcome);
             }
         }
 
-        outcome = hitAnyWall ? ShotHitOutcome.WallOrSurface : ShotHitOutcome.None;
+        if (hitAnyWall)
+        {
+            outcome = isSpecialFinalShot ? ShotHitOutcome.SpecialFinalWall : ShotHitOutcome.WallOrSurface;
+        }
+        else
+        {
+            outcome = ShotHitOutcome.None;
+        }
+        return false;
+    }
+
+    private bool ResolveGhostTargetHit(
+        GhostTarget target,
+        Vector3 hitPoint,
+        Vector3 direction,
+        bool isSpecialFinalShot,
+        out bool blockedByCloak,
+        out ShotHitOutcome outcome)
+    {
+        blockedByCloak = false;
+        outcome = ShotHitOutcome.None;
+
+        if (isSpecialFinalShot)
+        {
+            bool wasInvisibleOrCloaked = target.IsCloakCaptureImmune || target.CurrentVisibility <= 0.25f;
+            if (target.CaptureBySpecialFinalBullet(hitPoint, direction))
+            {
+                outcome = wasInvisibleOrCloaked ? ShotHitOutcome.SpecialFinalCloak : ShotHitOutcome.SpecialFinalGhost;
+                return true;
+            }
+            return false;
+        }
+
+        // Round 6 rule: Normal bullets no longer work against the ghost!
+        if (!target.IsTestDummy && Round6FinaleManager.Instance != null && Round6FinaleManager.Instance.ShouldBlockNormalBullets)
+        {
+            if (showDebugLogs)
+            {
+                Debug.Log($"[{gameObject.name}] Normal Holy Bullet deflected in Round 6! Find the CRIMSON Special Final Magazine!");
+            }
+            blockedByCloak = true;
+            outcome = ShotHitOutcome.CloakedGhost;
+            return false;
+        }
+
+        if (target.CaptureByHolyPistol(hitPoint, direction))
+        {
+            outcome = ShotHitOutcome.ExposedGhost;
+            return true;
+        }
+
+        blockedByCloak = !target.IsCaptured;
+        outcome = blockedByCloak ? ShotHitOutcome.CloakedGhost : ShotHitOutcome.None;
         return false;
     }
 

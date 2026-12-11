@@ -24,6 +24,8 @@ Shader "HouseOfGhosts/GhostSpectralPresence"
         [Header(Stage 2D Beam Lock Fracture and Flaking)]
         _CaptureStrain ("Capture Destabilization Strain (0-1)", Range(0.0, 1.0)) = 0.0
         [HDR] _StrainCrackColor ("Strain Fracture Glow", Color) = (0.96, 0.99, 1.0, 1.0)
+        _FinaleMagmaMode ("Round 6 Finale Magma Core Fractures (0-1)", Range(0.0, 1.0)) = 0.0
+        _FinaleCoreEnergy ("Round 6 Phase 2 Volumetric Core Energy (0-1)", Range(0.0, 1.0)) = 0.0
     }
 
     SubShader
@@ -79,6 +81,8 @@ Shader "HouseOfGhosts/GhostSpectralPresence"
                 half4 _EmissionColor;
                 float _CaptureStrain;
                 half4 _StrainCrackColor;
+                float _FinaleMagmaMode;
+                float _FinaleCoreEnergy;
             CBUFFER_END
 
             struct Attributes
@@ -302,6 +306,95 @@ Shader "HouseOfGhosts/GhostSpectralPresence"
                     }
 
                     strainEmission = _StrainCrackColor.rgb * (half)(veinIntensity + rimFlakeGlow);
+                }
+
+                // Round 6 Phase 4 Finale: blazing jagged molten white-gold / orange / crimson core fractures
+                // (Only active when _FinaleMagmaMode > 0; Rounds 1-5 remain 100% untouched.)
+                if (_FinaleMagmaMode > 0.01)
+                {
+                    float magma = saturate(_FinaleMagmaMode);
+                    float tm = _Time.y;
+                    float3 mp0 = input.positionOS * float3(3.8, 3.2, 3.8) + float3(0.0, -tm * 0.95, 0.0);
+                    float3 mp1 = float3(
+                        mp0.x * 0.78 + mp0.y * 0.42 - mp0.z * 0.46,
+                        -mp0.x * 0.46 + mp0.y * 0.86 + mp0.z * 0.22,
+                        mp0.x * 0.43 - mp0.y * 0.28 + mp0.z * 0.86
+                    );
+                    float3 mp2 = mp1 * 2.25 + float3(4.7, -tm * 0.65, 9.1);
+                    float3 mp3 = mp2 * 2.05 + float3(11.2, 5.4, -tm * 0.55);
+
+                    float mn1 = OrganicNoise3D(mp1) - 0.5;
+                    float mn2 = OrganicNoise3D(mp2) - 0.5;
+                    float mn3 = OrganicNoise3D(mp3) - 0.5;
+
+                    float fieldA = mn1 + mn2 * 0.58 + mn3 * 0.28;
+                    float fieldB = (mn2 * 0.88 - mn1 * 0.45) + mn3 * 0.42;
+
+                    // Crisp jagged volcanic cracks leaving ~65% deep molten crimson crust and ~35% blazing white-gold veins
+                    float crackA = saturate(1.0 - abs(fieldA) * lerp(8.5, 5.4, magma));
+                    float crackB = saturate(1.0 - abs(fieldB) * lerp(9.5, 6.2, magma));
+                    float hotRidge = max(crackA, crackB * 0.86);
+
+                    // Deep dark volcanic crimson flesh between jagged cracks so glowing veins burst with contrast
+                    half3 charredCrust = half3(0.24, 0.015, 0.008);
+                    baseAlbedo = lerp(baseAlbedo, charredCrust, (half)(magma * 0.96));
+
+                    float surge = 0.88 + 0.12 * sin(tm * 12.0 + input.positionOS.y * 5.0 + mn1 * 6.0);
+                    float redCrustGlow = (0.35 + 0.35 * saturate(mn1 + 0.5)) * magma;
+                    float orangeBorder = pow(hotRidge, 2.8) * magma * surge;
+                    float whiteCore = pow(hotRidge, 7.0) * magma * surge;
+
+                    half3 magmaCol = half3(0.68, 0.03, 0.01) * (half)redCrustGlow
+                                   + half3(1.0, 0.34, 0.02) * (half)(orangeBorder * 1.95)
+                                   + half3(1.0, 0.96, 0.84) * (half)(whiteCore * 3.6);
+                    strainEmission += magmaCol;
+                }
+
+                // Round 6 Phase 2/3 Finale: 3-depth-layer volumetric parallax lightning & churning plasma core
+                // (Only active when _FinaleCoreEnergy > 0; Rounds 1-5 remain 100% untouched.)
+                if (_FinaleCoreEnergy > 0.01)
+                {
+                    float ce = saturate(_FinaleCoreEnergy);
+                    float tc = _Time.y;
+                    float3 viewDirOS = normalize(TransformWorldToObjectDir(viewDirWS));
+
+                    // Layer 2 (Deep Interior): parallax-offset deep crimson-orange churning plasma volume + soft deep arcs
+                    float3 pDeep = (input.positionOS - viewDirOS * 0.34) * float3(3.4, 2.6, 3.4) + float3(0.0, -tc * 1.15, 0.0);
+                    float dN1 = OrganicNoise3D(pDeep) - 0.5;
+                    float dN2 = OrganicNoise3D(pDeep * 2.1 + float3(3.7, -tc * 0.9, 6.1)) - 0.5;
+                    float deepCloud = saturate(0.5 + dN1 * 1.25 + dN2 * 0.6);
+                    float deepArc = pow(saturate(1.0 - abs(dN1 + dN2 * 0.6) * 5.2), 4.2);
+
+                    // Layer 1 (Mid Interior): parallax-offset fast-flickering chaotic mid-volume arcs
+                    float3 pMid = (input.positionOS - viewDirOS * 0.16) * float3(4.8, 3.8, 4.8) + float3(tc * 0.45, -tc * 1.85, -tc * 0.35);
+                    float mN1 = OrganicNoise3D(pMid) - 0.5;
+                    float mN2 = OrganicNoise3D(pMid * 2.3 + float3(7.1, 2.3, -tc * 1.4)) - 0.5;
+                    float midCellFlick = smoothstep(0.24, 0.72, OrganicNoise3D(floor(pMid * 1.35) + float3(0.0, floor(tc * 11.0) * 1.7, 0.0)));
+                    float midArc = pow(saturate(1.0 - abs(mN1 + mN2 * 0.55) * 6.8), 6.5) * (0.35 + 0.85 * midCellFlick);
+
+                    // Layer 0 (Surface Shell): scrolling plasma bubbles + thick brilliant white-yellow high-voltage arcs
+                    float3 pSurf = input.positionOS * float3(4.2, 3.2, 4.2) + float3(0.0, -tc * 1.55, 0.0);
+                    float sN1 = OrganicNoise3D(pSurf) - 0.5;
+                    float sN2 = OrganicNoise3D(pSurf * 2.4 + float3(5.2, -tc * 1.6, 8.7)) - 0.5;
+                    float sN3 = OrganicNoise3D(pSurf * 4.8 + float3(11.3, 4.1, tc * 2.1)) - 0.5;
+                    float surfField = sN1 + sN2 * 0.52 + sN3 * 0.24;
+                    float surfRidge = saturate(1.0 - abs(surfField) * 6.4);
+                    float surfCorona = pow(surfRidge, 3.4);
+                    float surfBolt = pow(surfRidge, 10.5);
+                    float surfBubble = pow(saturate(OrganicNoise3D(pSurf * 1.8 + float3(sin(tc * 1.7), -tc * 2.1, cos(tc * 1.4)))), 2.4);
+
+                    // Translucent glowing ruby-glass exterior + fresnel shell highlight
+                    half3 glassBase = half3(0.28, 0.025, 0.022);
+                    baseAlbedo = lerp(baseAlbedo, glassBase, (half)(ce * 0.92));
+
+                    float glassFresnel = pow(1.0 - ndotv, 2.1) * (0.65 + 0.35 * surfBubble);
+                    float baseHeatPool = smoothstep(0.45, 0.0, saturate((input.positionOS.y - _LocalBoundsMinY) / max(0.05, _LocalBoundsMaxY - _LocalBoundsMinY)));
+
+                    half3 coreCol = half3(0.75, 0.045, 0.02) * (half)((deepCloud * 0.85 + glassFresnel * 1.15 + baseHeatPool * 0.65) * ce)
+                                  + half3(1.0, 0.26, 0.04) * (half)((deepArc * 1.25 + surfCorona * 1.45 + surfBubble * 0.35) * ce)
+                                  + half3(1.0, 0.72, 0.42) * (half)(midArc * 2.2 * ce)
+                                  + half3(1.0, 0.98, 0.84) * (half)(surfBolt * 4.4 * ce);
+                    strainEmission += coreCol;
                 }
 
                 InputData inputData = (InputData)0;

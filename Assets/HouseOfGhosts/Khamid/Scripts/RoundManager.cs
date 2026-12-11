@@ -306,4 +306,31 @@ public class RoundManager : MonoBehaviour
 
         Debug.Log("[RoundManager] Match ended in defeat.");
     }
+
+    /// <summary>
+    /// Testing helper called by Round6FinaleManager (F6) to jump straight into the Final Round (Round 6).
+    /// </summary>
+    public void JumpToFinalRoundForTesting()
+    {
+        if (m_RespawnCoroutine != null)
+        {
+            StopCoroutine(m_RespawnCoroutine);
+            m_RespawnCoroutine = null;
+        }
+
+        isGameWon = false;
+        isGameLost = false;
+        m_IsWaitingForNextRound = false;
+        capturesCompleted = Mathf.Max(0, totalRounds - 1);
+        currentRound = totalRounds;
+
+        if (!isAtticUnlocked && capturesCompleted >= atticUnlockCaptureCount)
+        {
+            isAtticUnlocked = true;
+            onAtticUnlocked?.Invoke();
+        }
+
+        onCaptureCountChanged?.Invoke(capturesCompleted, totalRounds);
+        ApplyRoundSettingsAndSpawn(currentRound);
+    }
 }

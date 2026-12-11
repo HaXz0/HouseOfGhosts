@@ -1379,6 +1379,7 @@ MonoBehaviour:
   currentAmmo: 2
   hasMagazineInserted: 1
   isChambered: 1
+  hasSpecialFinalBulletLoaded: 0
   cooldownRemaining: 0
   isReadyToFire: 1
   onShotFired:
@@ -1424,7 +1425,11 @@ MonoBehaviour:
   wallImpactHolyBurstPrefab: {fileID: 336117854211980034, guid: 24152480288074b4a88c70e4557ed227, type: 3}
   wallImpactRuneScorchPrefab: {fileID: 3883710997070746281, guid: c9d6a9e42a96297439e1f497e4efd472, type: 3}
   cloakDeflectPrefab: {fileID: 5053086640311169355, guid: 8219c92cc3fee1143a614e86d3e7225e, type: 3}
+  specialWallCraterScorchPrefab: {fileID: 6177427690035443865, guid: f1a8c9edf613dbe40bb92aa4963cd20a, type: 3}
+  specialWallDebrisBurstPrefab: {fileID: 8625957392092341867, guid: 228432234fc1f0e41960a72fa4fcde37, type: 3}
+  specialCloakVeilTearPrefab: {fileID: 2848364094887387375, guid: 89aa81a97ab4537459f4b70e974b6e0c, type: 3}
   barrelReadyAuraPrefab: {fileID: 5918483659055705096, guid: 8f672b444da481f479f22ee425353a15, type: 3}
+  specialFinalBarrelAuraPrefab: {fileID: 5922448554777147956, guid: e20e607fa6bceff46a9177a7574e4c6c, type: 3}
   cooldownEmbersPrefab: {fileID: 4516222264080469884, guid: 7f21a207404e8e1479d66337583a65f7, type: 3}
   reloadBurstPrefab: {fileID: 7322947750902148369, guid: 3e4df62e79aa6e94e8565143509fa24e, type: 3}
   enableBarrelStatusVfx: 1

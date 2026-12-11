@@ -49,9 +49,22 @@ public class HolyPistolVFXHandler : MonoBehaviour
     [Tooltip("Ethereal ward ripple when a shot hits a cloaked (unexposed) ghost.")]
     [SerializeField] private GameObject cloakDeflectPrefab;
 
+    [Header("Round 6 Special Final Bullet Impacts")]
+    [Tooltip("Charred soot crater + molten gold/crimson lightning cracks left when a Special Final Bullet misses onto a wall/floor.")]
+    [SerializeField] private GameObject specialWallCraterScorchPrefab;
+
+    [Tooltip("Molten flame blast + flying charred dark wall rock debris chunks when a Special Final Bullet hits a wall/floor.")]
+    [SerializeField] private GameObject specialWallDebrisBurstPrefab;
+
+    [Tooltip("Crimson Reality-Tear / Veil Shatter VFX when a Special Final Bullet rips through an invisible/cloaked ghost.")]
+    [SerializeField] private GameObject specialCloakVeilTearPrefab;
+
     [Header("Barrel Cooldown & Ready Pulse VFX")]
     [Tooltip("Brief golden pulse played around MuzzlePoint right when the shot cooldown finishes, then hides again while holding ready.")]
     [SerializeField] private GameObject barrelReadyAuraPrefab;
+
+    [Tooltip("Blazing crimson-red aura played around MuzzlePoint while the Round 6 Special Final Bullet is loaded & chambered.")]
+    [SerializeField] private GameObject specialFinalBarrelAuraPrefab;
 
     [Tooltip("Rising hot embers around MuzzlePoint while the pistol is cooling down after a shot (clears completely when ready).")]
     [SerializeField] private GameObject cooldownEmbersPrefab;
@@ -103,9 +116,15 @@ public class HolyPistolVFXHandler : MonoBehaviour
     private VfxPool m_WallScorchPool;
     private VfxPool m_CloakDeflectPool;
     private VfxPool m_ReloadBurstPool;
+    private VfxPool m_SpecialWallCraterPool;
+    private VfxPool m_SpecialWallDebrisPool;
+    private VfxPool m_SpecialCloakTearPool;
 
     private GameObject m_BarrelReadyAuraInstance;
     private ParticleSystem[] m_BarrelReadyAuraSystems;
+    private GameObject m_SpecialFinalBarrelAuraInstance;
+    private ParticleSystem[] m_SpecialFinalBarrelAuraSystems;
+    private bool m_IsShowingSpecialBarrelAura = false;
     private GameObject m_CooldownEmbersInstance;
     private ParticleSystem[] m_CooldownEmbersSystems;
     private bool m_WasCoolingDown = false;
@@ -193,11 +212,15 @@ public class HolyPistolVFXHandler : MonoBehaviour
         m_WallScorchPool = CreatePool(wallImpactRuneScorchPrefab, slots, 3.25f);
         m_CloakDeflectPool = CreatePool(cloakDeflectPrefab, slots, 0.95f);
         m_ReloadBurstPool = CreatePool(reloadBurstPrefab, slots, 0.95f);
+        m_SpecialWallCraterPool = CreatePool(specialWallCraterScorchPrefab, slots, 4.60f);
+        m_SpecialWallDebrisPool = CreatePool(specialWallDebrisBurstPrefab, slots, 2.20f);
+        m_SpecialCloakTearPool = CreatePool(specialCloakVeilTearPrefab, slots, 1.85f);
 
         if (enableBarrelStatusVfx)
         {
             Transform muzzle = m_Pistol != null ? m_Pistol.MuzzlePoint : transform;
             CreateBarrelStatusInstance(barrelReadyAuraPrefab, muzzle, barrelAuraLocalOffset, "BarrelReadyAura_VFX", out m_BarrelReadyAuraInstance, out m_BarrelReadyAuraSystems);
+            CreateBarrelStatusInstance(specialFinalBarrelAuraPrefab, muzzle, barrelAuraLocalOffset, "SpecialFinalBarrelAura_VFX", out m_SpecialFinalBarrelAuraInstance, out m_SpecialFinalBarrelAuraSystems);
             CreateBarrelStatusInstance(cooldownEmbersPrefab, muzzle, cooldownEmbersLocalOffset, "CooldownEmbers_VFX", out m_CooldownEmbersInstance, out m_CooldownEmbersSystems);
         }
     }
@@ -286,6 +309,23 @@ public class HolyPistolVFXHandler : MonoBehaviour
                 PlayPooledVfx(m_GhostCrossPool, shot.HitPoint + safeNormal * 0.08f, Quaternion.identity);
                 PlayPooledVfx(m_GhostImpactFlashPool, shot.HitPoint + safeNormal * 0.05f, Quaternion.identity);
                 SpawnGhostFloorSeal(shot.HitPoint);
+                break;
+
+            case HolyPistolController.ShotHitOutcome.SpecialFinalGhost:
+                // Round6FinaleSequence drives the full 5-stage Boss Banishment VFX — play only a sharp impact flash here!
+                PlayPooledVfx(m_GhostImpactFlashPool, shot.HitPoint + safeNormal * 0.05f, Quaternion.identity);
+                break;
+
+            case HolyPistolController.ShotHitOutcome.SpecialFinalWall:
+                // Molten charred crater + branching gold-crimson cracks + flying charred debris burst!
+                PlayPooledVfx(m_SpecialWallCraterPool, shot.HitPoint + safeNormal * wallNormalOffset, surfaceRot);
+                PlayPooledVfx(m_SpecialWallDebrisPool, shot.HitPoint + safeNormal * (wallNormalOffset + 0.01f), surfaceRot);
+                break;
+
+            case HolyPistolController.ShotHitOutcome.SpecialFinalCloak:
+                // Crimson Reality-Tear / Veil Shatter ripping through an invisible/cloaked ghost!
+                PlayPooledVfx(m_SpecialCloakTearPool, shot.HitPoint + safeNormal * 0.05f, surfaceRot);
+                PlayPooledVfx(m_GhostImpactFlashPool, shot.HitPoint + safeNormal * 0.05f, Quaternion.identity);
                 break;
 
             case HolyPistolController.ShotHitOutcome.CloakedGhost:
@@ -390,7 +430,9 @@ public class HolyPistolVFXHandler : MonoBehaviour
         m_WasCoolingDown = false;
         m_EmbersEmissionStoppedEarly = false;
         m_ReadyPulseRemaining = 0f;
+        m_IsShowingSpecialBarrelAura = false;
         HideBarrelVfx(m_BarrelReadyAuraInstance, m_BarrelReadyAuraSystems);
+        HideBarrelVfx(m_SpecialFinalBarrelAuraInstance, m_SpecialFinalBarrelAuraSystems);
         HideBarrelVfx(m_CooldownEmbersInstance, m_CooldownEmbersSystems);
     }
 
@@ -407,6 +449,17 @@ public class HolyPistolVFXHandler : MonoBehaviour
 
         float cooldownLeft = m_Pistol.CooldownRemaining;
         bool isCoolingDown = cooldownLeft > 0.001f;
+
+        // Show blazing crimson barrel aura continuously while the Round 6 Special Final Bullet is loaded & chambered!
+        bool shouldShowSpecialAura = m_Pistol.HasSpecialFinalBulletLoaded && m_Pistol.CanFire;
+        if (shouldShowSpecialAura != m_IsShowingSpecialBarrelAura)
+        {
+            m_IsShowingSpecialBarrelAura = shouldShowSpecialAura;
+            if (shouldShowSpecialAura)
+                ShowAndPlayBarrelVfx(m_SpecialFinalBarrelAuraInstance, m_SpecialFinalBarrelAuraSystems);
+            else
+                HideBarrelVfx(m_SpecialFinalBarrelAuraInstance, m_SpecialFinalBarrelAuraSystems);
+        }
 
         if (isCoolingDown)
         {

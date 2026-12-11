@@ -176,6 +176,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
     private Rigidbody m_HeldDetachedMagRb;
     private NearFarInteractor m_HeldDetachedMagHand;
     private int m_HeldDetachedMagBullets = 0;
+    private bool m_HeldDetachedMagIsSpecial = false;
     private bool m_HeldMagClearedMagwell = false;
     private Vector3 m_HeldMagPrevWorldPos;
     private Vector3 m_HeldMagSmoothedVelocity;
@@ -519,7 +520,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         if (offHand == null || !CanEjectMagazineNow())
             return;
 
-        int removedBullets = m_Pistol.EjectSeatedMagazineAndReturnMagBullets();
+        int removedBullets = m_Pistol.EjectSeatedMagazineAndReturnMagBullets(out bool wasSpecial);
         m_MagPullOffset = 0f;
         m_MagReinsertCooldownEnd = Time.time + 0.25f;
 
@@ -533,7 +534,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
             seatedMagHandle.gameObject.SetActive(false);
         }
 
-        SpawnAndAttachDetachedMagazineToHand(offHand, removedBullets);
+        SpawnAndAttachDetachedMagazineToHand(offHand, removedBullets, wasSpecial);
         SyncBulletVisibility();
 
         SendHapticToPistolHand(0.42f, 0.06f);
@@ -541,7 +542,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         onMagazineEjected?.Invoke();
     }
 
-    private void SpawnAndAttachDetachedMagazineToHand(NearFarInteractor offHand, int bulletsInMag)
+    private void SpawnAndAttachDetachedMagazineToHand(NearFarInteractor offHand, int bulletsInMag, bool isSpecialFinalMag = false)
     {
         if (m_HeldDetachedMag != null)
         {
@@ -598,6 +599,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         m_HeldDetachedMagRb = rb;
         m_HeldDetachedMagHand = offHand;
         m_HeldDetachedMagBullets = bulletsInMag;
+        m_HeldDetachedMagIsSpecial = isSpecialFinalMag;
         m_HeldMagClearedMagwell = false;
         m_HeldMagPrevWorldPos = magRoot.transform.position;
         m_HeldMagSmoothedVelocity = Vector3.zero;
@@ -643,6 +645,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
             return;
 
         int bulletsToLoad = m_HeldDetachedMagBullets;
+        bool isSpecial = m_HeldDetachedMagIsSpecial;
         NearFarInteractor insertingHand = m_HeldDetachedMagHand;
 
         Destroy(m_HeldDetachedMag);
@@ -651,9 +654,10 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         m_HeldDetachedMagRb = null;
         m_HeldDetachedMagHand = null;
         m_HeldDetachedMagBullets = 0;
+        m_HeldDetachedMagIsSpecial = false;
         m_HeldMagClearedMagwell = false;
 
-        SeatMagazineInPistol(bulletsToLoad, insertingHand);
+        SeatMagazineInPistol(bulletsToLoad, insertingHand, isSpecial);
     }
 
     private void ReleaseHeldDetachedMagazine()
@@ -665,6 +669,7 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         BoxCollider box = m_HeldDetachedMagCollider;
         Rigidbody rb = m_HeldDetachedMagRb;
         int bulletsLeft = m_HeldDetachedMagBullets;
+        bool droppedWasSpecial = m_HeldDetachedMagIsSpecial;
         Vector3 releaseVelocity = m_HeldMagSmoothedVelocity;
 
         m_HeldDetachedMag = null;
@@ -672,7 +677,13 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
         m_HeldDetachedMagRb = null;
         m_HeldDetachedMagHand = null;
         m_HeldDetachedMagBullets = 0;
+        m_HeldDetachedMagIsSpecial = false;
         m_HeldMagClearedMagwell = false;
+
+        if (droppedWasSpecial && Round6FinaleManager.Instance != null)
+        {
+            Round6FinaleManager.Instance.NotifySpecialBulletMissed();
+        }
 
         releasedMag.transform.SetParent(null, true);
         releasedMag.name = bulletsLeft > 0 ? "DroppedGlockMagazine" : "EmptyGlockMagazine_Dropped";
@@ -1020,7 +1031,11 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
             : (magwellInsertZone != null ? magwellInsertZone.position : transform.position);
         Quaternion spawnRot = m_SeatedMagTransform != null ? m_SeatedMagTransform.rotation : transform.rotation;
 
-        int removedBullets = m_Pistol.EjectSeatedMagazineAndReturnMagBullets();
+        int removedBullets = m_Pistol.EjectSeatedMagazineAndReturnMagBullets(out bool droppedWasSpecial);
+        if (droppedWasSpecial && Round6FinaleManager.Instance != null)
+        {
+            Round6FinaleManager.Instance.NotifySpecialBulletMissed();
+        }
         m_MagPullOffset = 0f;
         m_MagReinsertCooldownEnd = Time.time + 0.20f;
 
@@ -1164,17 +1179,18 @@ public class HolyPistolReloadController : MonoBehaviour, IXRSelectFilter
     {
         IXRSelectInteractor magHand = magPickup.HoldingInteractor;
         int bulletsLoaded = magPickup.AmmoAmount;
+        bool isSpecial = magPickup.IsSpecialFinalBullet;
         Vector3 insertPos = magwellInsertZone != null ? magwellInsertZone.position : transform.position;
 
         RestoreAllApproachMagCollisions();
         magPickup.ConsumeIntoPistol(insertPos);
 
-        SeatMagazineInPistol(bulletsLoaded, magHand);
+        SeatMagazineInPistol(bulletsLoaded, magHand, isSpecial);
     }
 
-    private void SeatMagazineInPistol(int bulletsLoaded, IXRInteractor magHand)
+    private void SeatMagazineInPistol(int bulletsLoaded, IXRInteractor magHand, bool isSpecialFinalMagazine = false)
     {
-        m_Pistol.LoadFreshMagazineIntoMagwell(bulletsLoaded);
+        m_Pistol.LoadFreshMagazineIntoMagwell(bulletsLoaded, isSpecialFinalMagazine);
 
         if (m_SeatedMagTransform != null)
         {

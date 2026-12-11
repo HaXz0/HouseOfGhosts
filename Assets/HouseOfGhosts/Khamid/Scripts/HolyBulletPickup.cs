@@ -33,6 +33,9 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
     [Tooltip("If true (PhysicalReloadToPistol), magazines can ONLY be picked up when the Holy Pistol has 0 bullets left.")]
     [SerializeField] private bool requireEmptyPistolToGrab = true;
 
+    [Tooltip("If true, this pickup is the Round 6 crimson Special Final Magazine (can always be picked up in Round 6 and triggers the boss banishment finale).")]
+    [SerializeField] private bool isSpecialFinalBullet = false;
+
     [Header("Ammo Pickup Visual (Easy 1-Slot Prefab Swap)")]
     [Tooltip("Drag Magazine (1).prefab (or any other ammo model prefab) here.")]
     [SerializeField] private GameObject visualModelPrefab;
@@ -103,6 +106,7 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
 
     public HolyBulletSpawnZone SourceZone => m_SourceZone;
     public int AmmoAmount => ammoAmount;
+    public bool IsSpecialFinalBullet => isSpecialFinalBullet;
     public bool IsCollected => m_IsCollected;
     public bool IsPhysicalMagazinePickup => collectionMode == PickupCollectionMode.PhysicalReloadToPistol;
     public bool IsHeldByHand => m_HoldingInteractor != null;
@@ -214,7 +218,11 @@ public class HolyBulletPickup : MonoBehaviour, IXRSelectFilter
         if (interactor is XRSocketInteractor)
             return false;
 
-        if (requireEmptyPistolToGrab)
+        // Round 6 Special Final Magazine can ONLY be picked up once Round 6 begins (after Round 5 completes)!
+        if (isSpecialFinalBullet && Round6FinaleManager.Instance != null && !Round6FinaleManager.Instance.IsRound6Active)
+            return false;
+
+        if (requireEmptyPistolToGrab && !isSpecialFinalBullet)
         {
             HolyPistolController pistol = HolyPistolController.Instance != null
                 ? HolyPistolController.Instance
