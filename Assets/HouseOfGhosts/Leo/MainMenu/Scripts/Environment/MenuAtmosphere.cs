@@ -193,6 +193,10 @@ namespace HouseOfGhosts.Menu
                 m_Porch = m_CreatedPorch;
                 CreateLampGlow(binding.porchLightAnchor);
             }
+            else if (m_Porch != null)
+            {
+                CreateLampGlow(m_Porch.transform);
+            }
             if (m_Porch != null)
                 m_Porch.intensity = porchIntensity;
         }
