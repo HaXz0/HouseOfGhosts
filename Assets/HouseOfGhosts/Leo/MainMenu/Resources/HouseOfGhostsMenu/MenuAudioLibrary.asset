@@ -1,0 +1,104 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e1605211be93440da9444d4c235b4212, type: 3}
+  m_Name: MenuAudioLibrary
+  m_EditorClassIdentifier: 
+  music:
+    clip: {fileID: 0}
+    volume: 0.35
+  ambienceBed:
+    clip: {fileID: 8300000, guid: 367d8c52ee1e5f4418f42261d090c04b, type: 3}
+    volume: 1
+  windLoop:
+    clip: {fileID: 0}
+    volume: 0.5
+  lampHum:
+    clip: {fileID: 0}
+    volume: 0.25
+  sounds:
+  - sound: 0
+    clips:
+    - {fileID: 8300000, guid: b319a2e4ff8f5d840b82d8635b645d22, type: 3}
+    volume: 0.45
+    pitch: {x: 0.98, y: 1.02}
+    minimumInterval: 0.06
+  - sound: 1
+    clips:
+    - {fileID: 8300000, guid: d14b106713a74b448bcab90869f1706e, type: 3}
+    volume: 0.7
+    pitch: {x: 0.97, y: 1.0}
+    minimumInterval: 0.08
+  - sound: 2
+    clips:
+    - {fileID: 8300000, guid: d14b106713a74b448bcab90869f1706e, type: 3}
+    volume: 0.6
+    pitch: {x: 0.84, y: 0.86}
+    minimumInterval: 0.08
+  - sound: 3
+    clips:
+    - {fileID: 8300000, guid: 16fba6d30ed741d4a9fdd6e79ee2f3ac, type: 3}
+    volume: 0.16
+    pitch: {x: 0.6, y: 0.62}
+    minimumInterval: 0.25
+  - sound: 4
+    clips:
+    - {fileID: 8300000, guid: 16fba6d30ed741d4a9fdd6e79ee2f3ac, type: 3}
+    volume: 0.22
+    pitch: {x: 0.88, y: 0.9}
+    minimumInterval: 0.15
+  - sound: 5
+    clips:
+    - {fileID: 8300000, guid: d14b106713a74b448bcab90869f1706e, type: 3}
+    volume: 0.5
+    pitch: {x: 1.08, y: 1.12}
+    minimumInterval: 0.06
+  - sound: 6
+    clips:
+    - {fileID: 8300000, guid: b319a2e4ff8f5d840b82d8635b645d22, type: 3}
+    volume: 0.3
+    pitch: {x: 1.15, y: 1.25}
+    minimumInterval: 0.03
+  - sound: 7
+    clips: []
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    minimumInterval: 0.5
+  - sound: 8
+    clips: []
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    minimumInterval: 0.5
+  - sound: 9
+    clips: []
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    minimumInterval: 0.5
+  - sound: 10
+    clips: []
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    minimumInterval: 0.5
+  - sound: 11
+    clips: []
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    minimumInterval: 0.5
+  - sound: 12
+    clips: []
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    minimumInterval: 0.5
+  - sound: 13
+    clips: []
+    volume: 0.8
+    pitch: {x: 0.95, y: 1.05}
+    minimumInterval: 0.5

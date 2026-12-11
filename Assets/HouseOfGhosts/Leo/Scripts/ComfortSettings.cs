@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 /// <summary>
@@ -23,6 +24,12 @@ public sealed class ComfortSettings
     const string k_VignetteKey = "PlayerTestScene.Vignette";
     const string k_VignetteStrengthKey = "PlayerTestScene.VignetteStrength";
 
+    /// <summary>
+    /// Raised when a menu changed comfort values (live, before the debounced save), so other menus
+    /// in the same scene (wrist menu, pause menu) can show and apply the same values.
+    /// </summary>
+    public static event Action<ComfortSettings> Changed;
+
     public bool SmoothMovement { get; set; }
     public bool SmoothTurning { get; set; }
     public float MoveSpeed { get; set; }
@@ -46,6 +53,25 @@ public sealed class ComfortSettings
             VignetteEnabled = PlayerPrefs.GetInt(k_VignetteKey, 1) == 1,
             VignetteStrength = PlayerPrefs.GetFloat(k_VignetteStrengthKey, 0.55f),
         };
+    }
+
+    public void NotifyChanged()
+    {
+        Changed?.Invoke(this);
+    }
+
+    public void CopyFrom(ComfortSettings other)
+    {
+        if (other == null || other == this)
+            return;
+
+        SmoothMovement = other.SmoothMovement;
+        SmoothTurning = other.SmoothTurning;
+        MoveSpeed = other.MoveSpeed;
+        SnapAngle = other.SnapAngle;
+        TurnSpeed = other.TurnSpeed;
+        VignetteEnabled = other.VignetteEnabled;
+        VignetteStrength = other.VignetteStrength;
     }
 
     public void Save()

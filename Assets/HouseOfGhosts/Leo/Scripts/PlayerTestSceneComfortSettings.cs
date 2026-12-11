@@ -99,10 +99,38 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
 
         EnsureXRUIInputModule();
         CreateWristMenu();
+
+        // Stay in sync with the pause menu (it edits its own ComfortSettings instance) and hide while paused.
+        ComfortSettings.Changed += OnComfortSettingsChangedElsewhere;
+        HouseOfGhosts.Menu.GamePause.Paused += OnGamePaused;
+    }
+
+    void OnComfortSettingsChangedElsewhere(ComfortSettings changed)
+    {
+        if (changed == m_Settings || m_Settings == null)
+            return;
+
+        m_Settings.CopyFrom(changed);
+        ApplySettings();
+        if (m_MoveSpeedSlider != null) m_MoveSpeedSlider.SetValueWithoutNotify(m_Settings.MoveSpeed);
+        if (m_SnapAngleSlider != null) m_SnapAngleSlider.SetValueWithoutNotify(m_Settings.SnapAngle);
+        if (m_TurnSpeedSlider != null) m_TurnSpeedSlider.SetValueWithoutNotify(m_Settings.TurnSpeed);
+        if (m_VignetteStrengthSlider != null) m_VignetteStrengthSlider.SetValueWithoutNotify(m_Settings.VignetteStrength);
+        UpdateValueLabels();
+    }
+
+    void OnGamePaused()
+    {
+        CancelCalibration();
+        SetMenuVisible(false);
     }
 
     void Update()
     {
+        // The pause menu owns the controllers while the game is paused.
+        if (HouseOfGhosts.Menu.GamePause.IsPaused)
+            return;
+
         if (m_IsCalibrating && m_CalibrationStatusObject != null && m_PlayerCamera != null)
             PlaceCalibrationStatusInFrontOfPlayer();
 
@@ -176,6 +204,8 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
 
     void OnDestroy()
     {
+        ComfortSettings.Changed -= OnComfortSettingsChangedElsewhere;
+        HouseOfGhosts.Menu.GamePause.Paused -= OnGamePaused;
         if (m_CalibrationStatusObject != null)
             Destroy(m_CalibrationStatusObject);
 
@@ -662,6 +692,7 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
 
     void ScheduleSave()
     {
+        m_Settings?.NotifyChanged();
         if (m_SaveRoutine != null)
             StopCoroutine(m_SaveRoutine);
         m_SaveRoutine = StartCoroutine(SaveSettingsAfterDelay());

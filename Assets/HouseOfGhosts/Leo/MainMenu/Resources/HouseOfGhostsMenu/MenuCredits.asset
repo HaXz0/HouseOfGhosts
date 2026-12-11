@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d49ee59d741544e69c46ef3cae4e49c2, type: 3}
+  m_Name: MenuCredits
+  m_EditorClassIdentifier: 
+  teamName: Kamer vol spoken team
+  team:
+  - name: Leo van Dalfsen
+    role: 'Player rig, VR comfort, flashlight & belt, menus'
+    description: 
+  - name: Khamid
+    role: 'Ghost AI, rounds, danger meter, holy pistol'
+    description: 
+  - name: Pascal
+    role: 'House and environment models'
+    description: 
+  - name: Ferron
+    role: 'Props and character models'
+    description: 
+  thirdParty: 'Fonts: Cinzel (The Cinzel Project Authors) and Inter (The Inter Project Authors), SIL Open Font License 1.1. Menu sounds: Unity XR Interaction Toolkit samples and VR Template (Unity Companion License). Built with Unity 6, URP, XR Interaction Toolkit, OpenXR and TextMesh Pro.'
+  footer: 'A student project.'
