@@ -139,14 +139,20 @@ public class RoundManager : MonoBehaviour
             Debug.LogError("[RoundManager] Could not find GhostTarget in scene!", this);
         }
 
-        currentRound = 1;
-        capturesCompleted = 0;
+        int requestedStartRound = ghostAI != null ? ghostAI.RequestedStartRound : 1;
+        currentRound = Mathf.Clamp(requestedStartRound, 1, Mathf.Max(1, totalRounds));
+        capturesCompleted = Mathf.Max(0, currentRound - 1);
         secondsWithoutSpottingGhost = 0f;
         m_HasTriggeredFirstHintThisSearch = false;
         m_IsWaitingForNextRound = false;
-        isAtticUnlocked = false;
+        isAtticUnlocked = capturesCompleted >= atticUnlockCaptureCount;
         isGameWon = false;
         isGameLost = false;
+
+        if (isAtticUnlocked)
+        {
+            onAtticUnlocked?.Invoke();
+        }
 
         ApplyRoundSettingsAndSpawn(currentRound);
         onCaptureCountChanged?.Invoke(capturesCompleted, totalRounds);
@@ -308,9 +314,10 @@ public class RoundManager : MonoBehaviour
     }
 
     /// <summary>
-    /// Testing helper called by Round6FinaleManager (F6) to jump straight into the Final Round (Round 6).
+    /// Testing helper called by GhostAI (Inspector Active Round Number edit) or Round6FinaleManager (F6)
+    /// to jump directly to any round (1..totalRounds) with matching speed, captures, Attic unlock, and Round 6 hooks.
     /// </summary>
-    public void JumpToFinalRoundForTesting()
+    public void JumpToRoundForTesting(int targetRound)
     {
         if (m_RespawnCoroutine != null)
         {
@@ -318,11 +325,12 @@ public class RoundManager : MonoBehaviour
             m_RespawnCoroutine = null;
         }
 
+        int clampedRound = Mathf.Clamp(targetRound, 1, Mathf.Max(1, totalRounds));
         isGameWon = false;
         isGameLost = false;
         m_IsWaitingForNextRound = false;
-        capturesCompleted = Mathf.Max(0, totalRounds - 1);
-        currentRound = totalRounds;
+        currentRound = clampedRound;
+        capturesCompleted = Mathf.Max(0, clampedRound - 1);
 
         if (!isAtticUnlocked && capturesCompleted >= atticUnlockCaptureCount)
         {
@@ -332,5 +340,13 @@ public class RoundManager : MonoBehaviour
 
         onCaptureCountChanged?.Invoke(capturesCompleted, totalRounds);
         ApplyRoundSettingsAndSpawn(currentRound);
+    }
+
+    /// <summary>
+    /// Testing helper called by Round6FinaleManager (F6) to jump straight into the Final Round (Round 6).
+    /// </summary>
+    public void JumpToFinalRoundForTesting()
+    {
+        JumpToRoundForTesting(totalRounds);
     }
 }

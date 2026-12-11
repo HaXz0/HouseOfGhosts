@@ -39,10 +39,12 @@ public class GhostAI : MonoBehaviour
         AlwaysEnableForTesting = 2
     }
 
-    [Header("Current State (Read Only)")]
+    [Header("Round Testing & Current State")]
+    [Tooltip("Editable before Play AND live during Play Mode! Change to 1-6 to test any round (set to 6 to start or jump straight into Round 6). Leave at 1 for normal gameplay.")]
+    [Range(1, 6)]
+    [SerializeField] private int activeRoundNumber = 1;
     [SerializeField] private GhostState currentState = GhostState.Hidden;
     [SerializeField] private LurkSubState currentLurkSubState = LurkSubState.None;
-    [SerializeField] private int activeRoundNumber = 1;
     [SerializeField] private bool isPhasingThroughWall = false;
     [SerializeField] private bool isCloakedWhileFleeing = false;
     [SerializeField] private bool isPerformingCornerCut = false;
@@ -460,9 +462,11 @@ public class GhostAI : MonoBehaviour
     private GhostFurnitureContainer m_ActiveContainer;
     private Coroutine m_ContainerTransitionCoroutine;
     private bool m_IsInContainerTransition = false;
+    private int m_LastSyncedRoundNumber = 1;
 
     public bool IsHiddenInFurniture => isHiddenInFurniture;
     public GhostFurnitureContainer ActiveFurnitureContainer => m_ActiveContainer;
+    public int RequestedStartRound => Mathf.Clamp(activeRoundNumber, 1, 6);
 
     private float m_WatchTimer = 0f;
     private float m_HiddenTimer = 0f;
@@ -626,10 +630,6 @@ public class GhostAI : MonoBehaviour
             if (wallPhaseTestOverride == WallPhaseTierOverride.ForceLateOutlineAndSpeed)
                 return true;
 
-            if (RoundManager.Instance != null)
-            {
-                activeRoundNumber = RoundManager.Instance.CurrentRound;
-            }
             return activeRoundNumber >= lateWallPhaseStartRound;
         }
     }
@@ -646,10 +646,6 @@ public class GhostAI : MonoBehaviour
             if (cornerCutTestOverride == CornerCutTierOverride.AlwaysEnableForTesting)
                 return true;
 
-            if (RoundManager.Instance != null)
-            {
-                activeRoundNumber = RoundManager.Instance.CurrentRound;
-            }
             return activeRoundNumber >= cornerCutStartRound;
         }
     }
@@ -666,6 +662,9 @@ public class GhostAI : MonoBehaviour
 
     private void Start()
     {
+        activeRoundNumber = Mathf.Clamp(activeRoundNumber, 1, 6);
+        m_LastSyncedRoundNumber = activeRoundNumber;
+
         if (playerHead == null && Camera.main != null)
         {
             playerHead = Camera.main.transform;
@@ -764,6 +763,27 @@ public class GhostAI : MonoBehaviour
 
     private void Update()
     {
+        // Allow live Inspector changes to Active Round Number (1-6) during Play Mode for fast testing!
+        int clampedInspectorRound = Mathf.Clamp(activeRoundNumber, 1, 6);
+        if (clampedInspectorRound != m_LastSyncedRoundNumber)
+        {
+            bool finalePlaying = Round6FinaleManager.Instance != null && Round6FinaleManager.Instance.IsFinaleSequencePlaying;
+            if (!finalePlaying)
+            {
+                activeRoundNumber = clampedInspectorRound;
+                m_LastSyncedRoundNumber = clampedInspectorRound;
+                if (RoundManager.Instance != null)
+                {
+                    RoundManager.Instance.JumpToRoundForTesting(clampedInspectorRound);
+                    return;
+                }
+            }
+            else
+            {
+                activeRoundNumber = m_LastSyncedRoundNumber;
+            }
+        }
+
         if (currentState == GhostState.Captured || m_IsInContainerTransition)
             return;
 
@@ -3784,12 +3804,13 @@ public class GhostAI : MonoBehaviour
 
         if (roundNumber >= 1)
         {
-            activeRoundNumber = roundNumber;
+            activeRoundNumber = Mathf.Clamp(roundNumber, 1, 6);
         }
         else if (RoundManager.Instance != null)
         {
-            activeRoundNumber = RoundManager.Instance.CurrentRound;
+            activeRoundNumber = Mathf.Clamp(RoundManager.Instance.CurrentRound, 1, 6);
         }
+        m_LastSyncedRoundNumber = activeRoundNumber;
 
         fleeSpeed = newFleeSpeed;
         watchPlayerDuration = newWatchDuration;
