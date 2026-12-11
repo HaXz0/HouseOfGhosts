@@ -48,7 +48,7 @@ static class MainMenuSceneBuilder
     static readonly Color k_AccentColor = new Color(0.72f, 0.58f, 0.36f, 1f);
     static readonly Color k_HintColor = new Color(0.62f, 0.58f, 0.51f, 1f);
 
-    [MenuItem("Tools/House of Ghosts/Build Main Menu")]
+    [MenuItem("Tools/House of Ghosts/Legacy/Build Old Door Menu")]
     static void Build()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -109,7 +109,7 @@ static class MainMenuSceneBuilder
         Debug.Log("Main menu built on the front door. Save the scene (Ctrl+S / Cmd+S) to keep it.", menu);
     }
 
-    [MenuItem("Tools/House of Ghosts/Add Scene Selection Page")]
+    [MenuItem("Tools/House of Ghosts/Legacy/Add Scene Selection Page (old door menu)")]
     static void AddSceneSelectionPage()
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode)
