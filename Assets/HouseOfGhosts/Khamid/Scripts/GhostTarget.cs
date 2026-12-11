@@ -224,6 +224,9 @@ public class GhostTarget : MonoBehaviour
 
     // Stage 1B stealth escape capture immunity (Normal Flashlight does nothing until <= reveal distance)
     private bool m_IsCloakCaptureImmune = false;
+    // Stage 6 furniture hiding containment state (collider + renderers cleanly disabled while condensed inside closed drawer/cupboard)
+    private bool m_IsContainerHidden = false;
+    private bool m_SuppressAutoDummyRespawn = false;
 
     private struct VfxLayerBaseline
     {
@@ -320,6 +323,7 @@ public class GhostTarget : MonoBehaviour
     public bool IsRecentlyIlluminated => (!m_IsCloakCaptureImmune && m_IsIlluminatedThisFrame) || m_CurrentGraceTimer > 0f;
     public bool IsUVIlluminated => m_IsUVIlluminatedThisFrame;
     public bool IsCaptured => m_IsCaptured;
+    public bool IsContainerHidden => m_IsContainerHidden;
     public bool IsTestDummy => isTestDummy;
     public float CurrentVisibility => m_SpectralVisibility;
 
@@ -492,7 +496,7 @@ public class GhostTarget : MonoBehaviour
                 return;
             }
 
-            if (isTestDummy)
+            if (isTestDummy && !m_SuppressAutoDummyRespawn)
             {
                 m_DummyRespawnTimer -= Time.deltaTime;
                 if (m_DummyRespawnTimer <= 0f)
@@ -922,12 +926,35 @@ public class GhostTarget : MonoBehaviour
         UpdateRendererVisibilityToggle();
     }
 
+    public void SetSuppressAutoDummyRespawn(bool suppress)
+    {
+        m_SuppressAutoDummyRespawn = suppress;
+    }
+
+    public void SetContainerHidden(bool hidden)
+    {
+        m_IsContainerHidden = hidden;
+
+        if (hidden)
+        {
+            m_IsIlluminatedThisFrame = false;
+            m_IsUVIlluminatedThisFrame = false;
+        }
+
+        if (m_Collider != null)
+        {
+            m_Collider.enabled = !hidden && !m_IsCaptured && !m_IsInFinalBanishmentSequence;
+        }
+
+        UpdateRendererVisibilityToggle();
+    }
+
     private void UpdateRendererVisibilityToggle()
     {
         if (m_IsCaptured && !m_IsPlayingCaptureVanish && isTestDummy)
             return;
 
-        bool shouldEnableRenderers = m_SpectralVisibility > 0.005f;
+        bool shouldEnableRenderers = !m_IsContainerHidden && m_SpectralVisibility > 0.005f;
         ShadowCastingMode shadowMode = m_SpectralVisibility > 0.78f ? ShadowCastingMode.On : ShadowCastingMode.Off;
 
         for (int i = 0; i < m_CachedRenderers.Count; i++)
@@ -1724,6 +1751,7 @@ public class GhostTarget : MonoBehaviour
         m_BeamSlowLingerTimer = 0f;
         m_WallPhaseBlend = 0f;
         m_IsCloakCaptureImmune = false;
+        m_IsContainerHidden = false;
         m_IsIlluminatedThisFrame = false;
         m_IsUVIlluminatedThisFrame = false;
         m_DebugPreviewPeelTimer = 0f;

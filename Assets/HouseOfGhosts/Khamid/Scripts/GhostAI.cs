@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -47,6 +48,7 @@ public class GhostAI : MonoBehaviour
     [SerializeField] private bool isPerformingCornerCut = false;
     [SerializeField] private bool isBlindSpotStalking = false;
     [SerializeField] private bool isFrozenInBlindSpotStare = false;
+    [SerializeField] private bool isHiddenInFurniture = false;
     [SerializeField] private float currentSpectralVisibility = 0f;
     private bool m_IsRound6FinalConfrontation = false;
 
@@ -422,6 +424,28 @@ public class GhostAI : MonoBehaviour
     [Tooltip("If true, shining the flashlight beam on her while hidden or stalking triggers her Fake Escape.")]
     [SerializeField] private bool triggerOnFlashlightHit = true;
 
+    [Header("Stage 6: Furniture Hiding (Cupboards & Drawers)")]
+    [Tooltip("If true, the ghost can hide inside closed CupboardStation / DrawerStation prefabs and burst out when opened.")]
+    [SerializeField] private bool enableFurnitureHiding = true;
+
+    [Tooltip("Score bonus added to closed cupboards/drawers so the ghost actively uses furniture alongside open-room hiding spots.")]
+    [SerializeField] private float furnitureSpotScoreBonus = 28f;
+
+    [Tooltip("Seconds it takes for the fleeing ghost to condense and get sucked into a cupboard/drawer crack.")]
+    [Range(0.15f, 1.0f)]
+    [SerializeField] private float containerSuckInDuration = 0.36f;
+
+    [Tooltip("Brief suspense beat (seconds) where coiled mist & glowing eyes stare out of the newly opened drawer/cupboard before she erupts out.")]
+    [Range(0.05f, 0.75f)]
+    [SerializeField] private float containerRevealSuspenseSeconds = 0.22f;
+
+    [Tooltip("Seconds it takes for her full ghost model to materialize in front of the furniture after bursting out.")]
+    [Range(0.15f, 1.0f)]
+    [SerializeField] private float containerEmergeDuration = 0.36f;
+
+    [Tooltip("If true, when the player ignores a haunted cupboard/drawer past stalkStartDelaySeconds, the ghost slips out through the crack to stalk so the round never stalls.")]
+    [SerializeField] private bool allowStalkExitFromClosedContainer = true;
+
     [Header("References")]
     [Tooltip("Player VR Headset / Camera. Automatically finds Camera.main if left empty.")]
     [SerializeField] private Transform playerHead;
@@ -433,6 +457,12 @@ public class GhostAI : MonoBehaviour
     private GhostHidingSpot m_CurrentSpot;
     private GhostHidingSpot m_PreviousSpot;
     private GhostHidingSpot m_TargetSpot;
+    private GhostFurnitureContainer m_ActiveContainer;
+    private Coroutine m_ContainerTransitionCoroutine;
+    private bool m_IsInContainerTransition = false;
+
+    public bool IsHiddenInFurniture => isHiddenInFurniture;
+    public GhostFurnitureContainer ActiveFurnitureContainer => m_ActiveContainer;
 
     private float m_WatchTimer = 0f;
     private float m_HiddenTimer = 0f;
@@ -645,6 +675,18 @@ public class GhostAI : MonoBehaviour
         {
             hidingSpots.AddRange(FindObjectsByType<GhostHidingSpot>(FindObjectsSortMode.None));
         }
+        else if (enableFurnitureHiding)
+        {
+            // Automatically include any placed Cupboard/Drawer prefabs even when open-room spots were assigned manually
+            GhostHidingSpot[] sceneSpots = FindObjectsByType<GhostHidingSpot>(FindObjectsSortMode.None);
+            for (int i = 0; i < sceneSpots.Length; i++)
+            {
+                if (sceneSpots[i] != null && sceneSpots[i].IsFurnitureSpot && !hidingSpots.Contains(sceneSpots[i]))
+                {
+                    hidingSpots.Add(sceneSpots[i]);
+                }
+            }
+        }
 
         if (m_GhostTarget != null)
         {
@@ -654,9 +696,16 @@ public class GhostAI : MonoBehaviour
         if (hidingSpots.Count > 0 && m_CurrentSpot == null)
         {
             m_CurrentSpot = hidingSpots[0];
-            transform.position = m_CurrentSpot.Position;
-            m_CorePathPosition = transform.position;
-            m_BaseYPosition = transform.position.y;
+            if (m_CurrentSpot.IsFurnitureSpot && enableFurnitureHiding && m_CurrentSpot.FurnitureContainer.CanAcceptGhost)
+            {
+                EnterFurnitureContainerImmediate(m_CurrentSpot.FurnitureContainer);
+            }
+            else
+            {
+                transform.position = m_CurrentSpot.Position;
+                m_CorePathPosition = transform.position;
+                m_BaseYPosition = transform.position.y;
+            }
         }
 
         m_LastTraceDropPosition = transform.position;
@@ -700,6 +749,8 @@ public class GhostAI : MonoBehaviour
 
     private void OnDestroy()
     {
+        ReleaseActiveContainer(resetBodyHidden: false);
+
         if (m_GhostTarget != null)
         {
             m_GhostTarget.onGhostCaptured.RemoveListener(OnCaptured);
@@ -713,7 +764,7 @@ public class GhostAI : MonoBehaviour
 
     private void Update()
     {
-        if (currentState == GhostState.Captured)
+        if (currentState == GhostState.Captured || m_IsInContainerTransition)
             return;
 
         UpdateCloakAndSpectralPresence();
@@ -1514,6 +1565,30 @@ public class GhostAI : MonoBehaviour
 
     private void UpdateHidden()
     {
+        // Stage 6: Contained inside a closed Cupboard or Drawer!
+        if (isHiddenInFurniture && m_ActiveContainer != null)
+        {
+            // Keep transform parked at interiorAnchor (moves along with Sliding Drawer as player pulls it!)
+            transform.position = m_ActiveContainer.InteriorPosition;
+
+            if (m_ActiveContainer.IsOpenPastRevealThreshold)
+            {
+                BeginEmergeFromFurniture(m_ActiveContainer, triggeredByPlayerOpening: true);
+                return;
+            }
+
+            if (playerHead != null && allowStalkExitFromClosedContainer && enableStalking)
+            {
+                m_HiddenTimer += Time.deltaTime;
+                if (m_HiddenTimer >= stalkStartDelaySeconds)
+                {
+                    m_HiddenTimer = 0f;
+                    BeginEmergeFromFurniture(m_ActiveContainer, triggeredByPlayerOpening: false);
+                }
+            }
+            return;
+        }
+
         if (triggerOnFlashlightHit && m_GhostTarget != null && m_GhostTarget.IsIlluminated)
         {
             TriggerFakeEscape("Normal Flashlight beam spotted the hidden ghost!");
@@ -2768,7 +2843,7 @@ public class GhostAI : MonoBehaviour
             return;
         }
 
-        Vector3 targetPos = m_TargetSpot.Position;
+        Vector3 targetPos = m_TargetSpot.ApproachPosition;
         bool effectivelyIlluminated = m_GhostTarget != null && m_GhostTarget.IsIlluminated && !isCloakedWhileFleeing;
         float captureProgress = (m_GhostTarget != null && !isCloakedWhileFleeing) ? m_GhostTarget.CurrentProgressNormalized : 0f;
         float beamSlowIntensity = (m_GhostTarget != null && !isCloakedWhileFleeing) ? m_GhostTarget.CurrentBeamSlowNormalized : 0f;
@@ -2924,8 +2999,9 @@ public class GhostAI : MonoBehaviour
             }
         }
 
-        // 6. Check Arrival at Hiding Spot (+ Stage 1 Anti-Frustration Beam Burn-Lock!)
-        if (Vector3.Distance(m_CorePathPosition, targetPos) <= 0.1f)
+        // 6. Check Arrival at Hiding Spot (+ Stage 1 Anti-Frustration Beam Burn-Lock + Stage 6 Furniture Suck-In!)
+        float arrivalRadius = m_TargetSpot.IsFurnitureSpot ? 0.16f : 0.10f;
+        if (Vector3.Distance(m_CorePathPosition, targetPos) <= arrivalRadius)
         {
             bool heldInFlashlightBeam = preventCloakWhileIlluminated
                 && !isCloakedWhileFleeing
@@ -2943,9 +3019,6 @@ public class GhostAI : MonoBehaviour
 
             m_PreviousSpot = m_CurrentSpot;
             m_CurrentSpot = m_TargetSpot;
-            m_CorePathPosition = m_CurrentSpot.Position;
-            transform.position = m_CurrentSpot.Position;
-            m_BaseYPosition = m_CurrentSpot.Position.y;
             m_CurrentLateralOffset = 0f;
             m_LateralOffsetVelocity = 0f;
             m_HiddenTimer = 0f;
@@ -2961,6 +3034,17 @@ public class GhostAI : MonoBehaviour
             }
             currentState = GhostState.Hidden;
             ScheduleNextLurkDelay();
+
+            if (m_CurrentSpot.IsFurnitureSpot && enableFurnitureHiding && !m_IsRound6FinalConfrontation && m_CurrentSpot.FurnitureContainer.CanAcceptGhost)
+            {
+                BeginEnterFurnitureContainer(m_CurrentSpot.FurnitureContainer);
+                Debug.Log($"[{gameObject.name}] Ghost reached '{m_CurrentSpot.SpotName}' — dissolving into mist and slipping inside!");
+                return;
+            }
+
+            m_CorePathPosition = m_CurrentSpot.Position;
+            transform.position = m_CurrentSpot.Position;
+            m_BaseYPosition = m_CurrentSpot.Position.y;
             Debug.Log($"[{gameObject.name}] Ghost safely reached hiding spot '{m_CurrentSpot.SpotName}' — dematerializing into cloak.");
         }
     }
@@ -3131,7 +3215,10 @@ public class GhostAI : MonoBehaviour
             if (candidate == null || candidate == m_CurrentSpot || candidate == m_TargetSpot)
                 continue;
 
-            Vector3 spotPos = candidate.Position;
+            if (candidate.IsFurnitureSpot && (!enableFurnitureHiding || m_IsRound6FinalConfrontation || !candidate.FurnitureContainer.CanAcceptGhost))
+                continue;
+
+            Vector3 spotPos = candidate.ApproachPosition;
             float distToPlayer = Vector3.Distance(spotPos, playerPos);
             if (distToPlayer <= triggerProximityDistance + 1.2f)
                 continue;
@@ -3404,6 +3491,11 @@ public class GhostAI : MonoBehaviour
             return;
 
         m_HintShimmerTimer = hintFlickerDuration;
+
+        if (isHiddenInFurniture && m_ActiveContainer != null)
+        {
+            m_ActiveContainer.PulseSearchHintVfx();
+        }
 
         if (m_TracePool.Count > 0 && hintBreadcrumbCount > 0)
         {
@@ -3709,6 +3801,7 @@ public class GhostAI : MonoBehaviour
         if (newWeaveFrequency >= 0f)
             weaveFrequency = newWeaveFrequency;
 
+        ReleaseActiveContainer(resetBodyHidden: true);
         FlattenHorizontalRotation();
         currentLurkSubState = LurkSubState.None;
         m_HiddenTimer = 0f;
@@ -3731,15 +3824,23 @@ public class GhostAI : MonoBehaviour
         transform.localScale = m_InitialLocalScale;
 
         GhostHidingSpot spawnSpot = GetSmartNextHidingSpot();
+        bool spawnedInFurniture = false;
         if (spawnSpot != null)
         {
             m_PreviousSpot = m_CurrentSpot;
             m_CurrentSpot = spawnSpot;
             m_TargetSpot = null;
-            m_CorePathPosition = m_CurrentSpot.Position;
-            transform.position = m_CurrentSpot.Position;
-            m_BaseYPosition = m_CurrentSpot.Position.y;
-            m_LastTraceDropPosition = transform.position;
+            if (spawnSpot.IsFurnitureSpot && enableFurnitureHiding && !m_IsRound6FinalConfrontation && spawnSpot.FurnitureContainer.CanAcceptGhost)
+            {
+                spawnedInFurniture = true;
+            }
+            else
+            {
+                m_CorePathPosition = m_CurrentSpot.Position;
+                transform.position = m_CurrentSpot.Position;
+                m_BaseYPosition = m_CurrentSpot.Position.y;
+                m_LastTraceDropPosition = transform.position;
+            }
         }
 
         currentState = GhostState.Hidden;
@@ -3759,6 +3860,11 @@ public class GhostAI : MonoBehaviour
         else
         {
             gameObject.SetActive(true);
+        }
+
+        if (spawnedInFurniture && m_CurrentSpot != null && m_CurrentSpot.FurnitureContainer != null)
+        {
+            EnterFurnitureContainerImmediate(m_CurrentSpot.FurnitureContainer);
         }
 
         m_PreviousChestCenter = m_GhostTarget != null ? m_GhostTarget.TargetCenter : transform.position;
@@ -3851,8 +3957,11 @@ public class GhostAI : MonoBehaviour
             if (spot == null || spot == m_CurrentSpot)
                 continue;
 
-            float score = 0f;
-            Vector3 spotPos = spot.Position;
+            if (spot.IsFurnitureSpot && (!enableFurnitureHiding || m_IsRound6FinalConfrontation || !spot.FurnitureContainer.CanAcceptGhost))
+                continue;
+
+            float score = spot.IsFurnitureSpot ? furnitureSpotScoreBonus : 0f;
+            Vector3 spotPos = spot.ApproachPosition;
             Vector3 toSpot = spotPos - playerPos;
             float distToPlayer = toSpot.magnitude;
 
@@ -3916,6 +4025,286 @@ public class GhostAI : MonoBehaviour
             {
                 m_GhostTarget.SetCloakCaptureImmunity(false);
             }
+
+            // Round 6 has no flashlight, so immediately burst out if she was hiding inside a closed cupboard/drawer
+            if (isHiddenInFurniture && m_ActiveContainer != null && !m_IsInContainerTransition)
+            {
+                BeginEmergeFromFurniture(m_ActiveContainer, triggeredByPlayerOpening: false);
+            }
+        }
+    }
+
+    // =========================================================================
+    // STAGE 6: FURNITURE HIDING (CUPBOARDS & DRAWERS — HYBRID MIST <-> MODEL)
+    // =========================================================================
+    [ContextMenu("Force Hide In Nearest Furniture (Test)")]
+    public void ForceHideInNearestFurnitureForTest()
+    {
+        ForceHideInFurnitureByFilter(filterByType: false, requiredType: GhostFurnitureContainer.ContainerType.HingedDoor);
+    }
+
+    [ContextMenu("Force Hide In Cupboard (Test)")]
+    public void ForceHideInCupboardForTest()
+    {
+        ForceHideInFurnitureByFilter(filterByType: true, requiredType: GhostFurnitureContainer.ContainerType.HingedDoor);
+    }
+
+    [ContextMenu("Force Hide In Drawer (Test)")]
+    public void ForceHideInDrawerForTest()
+    {
+        ForceHideInFurnitureByFilter(filterByType: true, requiredType: GhostFurnitureContainer.ContainerType.SlidingDrawer);
+    }
+
+    private void ForceHideInFurnitureByFilter(bool filterByType, GhostFurnitureContainer.ContainerType requiredType)
+    {
+        if (!Application.isPlaying || currentState == GhostState.Captured)
+            return;
+
+        GhostHidingSpot bestSpot = null;
+        float bestDist = float.MaxValue;
+        Vector3 refPos = playerHead != null ? playerHead.position : transform.position;
+
+        GhostHidingSpot[] allSpots = FindObjectsByType<GhostHidingSpot>(FindObjectsSortMode.None);
+        for (int i = 0; i < allSpots.Length; i++)
+        {
+            GhostHidingSpot s = allSpots[i];
+            if (s == null || !s.IsFurnitureSpot)
+                continue;
+            if (filterByType && s.FurnitureContainer.Type != requiredType)
+                continue;
+            if (!s.FurnitureContainer.CanAcceptGhost)
+                continue;
+
+            if (!hidingSpots.Contains(s))
+                hidingSpots.Add(s);
+
+            float d = Vector3.Distance(refPos, s.Position);
+            if (d < bestDist)
+            {
+                bestDist = d;
+                bestSpot = s;
+            }
+        }
+
+        if (bestSpot == null)
+        {
+            Debug.LogWarning($"[{gameObject.name}] No closed matching furniture container found! Close the cupboard/drawer first and try again.");
+            return;
+        }
+
+        ReleaseActiveContainer(resetBodyHidden: true);
+        m_PreviousSpot = m_CurrentSpot;
+        m_CurrentSpot = bestSpot;
+        m_TargetSpot = null;
+        currentState = GhostState.Hidden;
+        EnterFurnitureContainerImmediate(bestSpot.FurnitureContainer);
+        Debug.Log($"[{gameObject.name}] [TEST] Ghost is now hiding inside '{bestSpot.SpotName}' ({bestSpot.FurnitureContainer.Type})! Open it or check with UV Flashlight.");
+    }
+
+    private void EnterFurnitureContainerImmediate(GhostFurnitureContainer container)
+    {
+        if (container == null)
+            return;
+
+        m_ActiveContainer = container;
+        isHiddenInFurniture = true;
+        m_IsInContainerTransition = false;
+        m_HiddenTimer = 0f;
+        m_UVExposureTimer = 0f;
+        m_LuresPerformedThisHide = 0;
+        transform.position = container.InteriorPosition;
+        transform.localScale = m_InitialLocalScale;
+        m_CorePathPosition = container.EmergePosition;
+        m_BaseYPosition = container.EmergePosition.y;
+        m_LastTraceDropPosition = container.EmergePosition;
+
+        if (m_GhostTarget != null && container.Style == GhostFurnitureContainer.RevealStyle.MistBurstOut)
+        {
+            m_GhostTarget.SetContainerHidden(true);
+        }
+
+        container.SetOccupied(true);
+    }
+
+    private void BeginEnterFurnitureContainer(GhostFurnitureContainer container)
+    {
+        if (container == null)
+            return;
+
+        if (m_ContainerTransitionCoroutine != null)
+        {
+            StopCoroutine(m_ContainerTransitionCoroutine);
+        }
+        m_ContainerTransitionCoroutine = StartCoroutine(EnterFurnitureContainerRoutine(container));
+    }
+
+    private IEnumerator EnterFurnitureContainerRoutine(GhostFurnitureContainer container)
+    {
+        m_IsInContainerTransition = true;
+        Vector3 startPos = transform.position;
+        Vector3 crackPos = container.CrackLeakPosition;
+        float startVis = Mathf.Max(0.35f, currentSpectralVisibility);
+        float dur = Mathf.Max(0.12f, containerSuckInDuration);
+
+        container.PlaySuckInVfx(startPos);
+
+        float t = 0f;
+        while (t < dur)
+        {
+            if (currentState == GhostState.Captured || container == null)
+            {
+                m_IsInContainerTransition = false;
+                yield break;
+            }
+
+            t += Time.deltaTime;
+            float u = Mathf.Clamp01(t / dur);
+            float ease = u * u * (3f - 2f * u);
+
+            transform.position = Vector3.Lerp(startPos, crackPos, ease);
+            transform.localScale = Vector3.Lerp(m_InitialLocalScale, Vector3.Scale(m_InitialLocalScale, new Vector3(0.22f, 0.55f, 0.22f)), ease);
+            currentSpectralVisibility = Mathf.Lerp(startVis, 0f, ease);
+            PushSpectralStateToTarget(currentSpectralVisibility, true, uvShimmerRimColor, Mathf.Lerp(1.8f, 0.6f, ease));
+            yield return null;
+        }
+
+        m_ContainerTransitionCoroutine = null;
+        EnterFurnitureContainerImmediate(container);
+    }
+
+    private void BeginEmergeFromFurniture(GhostFurnitureContainer container, bool triggeredByPlayerOpening)
+    {
+        if (container == null || m_IsInContainerTransition)
+            return;
+
+        if (m_ContainerTransitionCoroutine != null)
+        {
+            StopCoroutine(m_ContainerTransitionCoroutine);
+        }
+        m_ContainerTransitionCoroutine = StartCoroutine(EmergeFromFurnitureRoutine(container, triggeredByPlayerOpening));
+    }
+
+    private IEnumerator EmergeFromFurnitureRoutine(GhostFurnitureContainer container, bool triggeredByPlayerOpening)
+    {
+        m_IsInContainerTransition = true;
+        isHiddenInFurniture = false;
+        m_ActiveContainer = null;
+
+        // 1. Brief horror beat: coiled dark mist + glowing eyes lock onto the player inside the open compartment!
+        if (triggeredByPlayerOpening && container.Style == GhostFurnitureContainer.RevealStyle.MistBurstOut)
+        {
+            container.PlayInteriorRevealVfx();
+            float suspense = Mathf.Max(0.05f, containerRevealSuspenseSeconds);
+            float elapsedSuspense = 0f;
+            while (elapsedSuspense < suspense)
+            {
+                if (currentState == GhostState.Captured)
+                {
+                    container.SetOccupied(false);
+                    m_IsInContainerTransition = false;
+                    yield break;
+                }
+                elapsedSuspense += Time.deltaTime;
+                yield return null;
+            }
+        }
+
+        // 2. Burst outward from interior -> safe VR emerge point (>= 0.85m clearance from player head)
+        Vector3 interiorPos = container.InteriorPosition;
+        Vector3 emergePos = container.GetSafeEmergePosition(playerHead);
+        container.PlayBurstEmergeVfx(emergePos);
+        container.SetOccupied(false);
+
+        if (m_GhostTarget != null)
+        {
+            m_GhostTarget.SetContainerHidden(false);
+            m_GhostTarget.SetCloakCaptureImmunity(false);
+        }
+
+        // Face player horizontally as she materializes out of the mist
+        Vector3 lookDir = playerHead != null
+            ? new Vector3(playerHead.position.x - emergePos.x, 0f, playerHead.position.z - emergePos.z)
+            : (emergePos - interiorPos);
+        lookDir.y = 0f;
+        if (lookDir.sqrMagnitude > 0.001f)
+        {
+            transform.rotation = Quaternion.LookRotation(lookDir.normalized, Vector3.up);
+        }
+
+        float emergeDur = Mathf.Max(0.12f, containerEmergeDuration);
+        Vector3 startScale = Vector3.Scale(m_InitialLocalScale, new Vector3(0.42f, 0.65f, 0.42f));
+        Color revealRim = m_IsRound6FinalConfrontation ? new Color(1.0f, 0.14f, 0.12f, 1.0f) : exposedVisibleBlueColor;
+
+        float t = 0f;
+        while (t < emergeDur)
+        {
+            if (currentState == GhostState.Captured)
+            {
+                m_IsInContainerTransition = false;
+                yield break;
+            }
+
+            t += Time.deltaTime;
+            float u = Mathf.Clamp01(t / emergeDur);
+            float easeOut = 1f - Mathf.Pow(1f - u, 3f);
+
+            transform.position = Vector3.Lerp(interiorPos, emergePos, easeOut);
+            transform.localScale = Vector3.Lerp(startScale, m_InitialLocalScale, easeOut);
+            currentSpectralVisibility = easeOut;
+            PushSpectralStateToTarget(currentSpectralVisibility, true, revealRim, Mathf.Lerp(2.15f, 1.45f, easeOut));
+            yield return null;
+        }
+
+        transform.position = emergePos;
+        transform.localScale = m_InitialLocalScale;
+        m_CorePathPosition = emergePos;
+        m_BaseYPosition = emergePos.y;
+        m_LastTraceDropPosition = emergePos;
+        currentSpectralVisibility = 1.0f;
+        PushSpectralStateToTarget(1.0f, false, revealRim, 1.45f);
+
+        m_IsInContainerTransition = false;
+        m_ContainerTransitionCoroutine = null;
+
+        if (m_IsRound6FinalConfrontation)
+        {
+            StartFleeing(allowCloakedEscape: false);
+        }
+        else if (triggeredByPlayerOpening)
+        {
+            TriggerFakeEscape($"Player opened haunted {container.Type}!");
+        }
+        else
+        {
+            StartStalking();
+        }
+    }
+
+    private void ReleaseActiveContainer(bool resetBodyHidden)
+    {
+        if (m_ContainerTransitionCoroutine != null)
+        {
+            StopCoroutine(m_ContainerTransitionCoroutine);
+            m_ContainerTransitionCoroutine = null;
+        }
+
+        m_IsInContainerTransition = false;
+        isHiddenInFurniture = false;
+
+        if (m_ActiveContainer != null)
+        {
+            m_ActiveContainer.SetOccupied(false);
+            m_ActiveContainer = null;
+        }
+
+        if (resetBodyHidden && m_GhostTarget != null)
+        {
+            m_GhostTarget.SetContainerHidden(false);
+        }
+
+        if (m_InitialLocalScale.sqrMagnitude > 0.001f)
+        {
+            transform.localScale = m_InitialLocalScale;
         }
     }
 
@@ -3932,6 +4321,7 @@ public class GhostAI : MonoBehaviour
         if (m_GhostTarget != null && m_GhostTarget.IsTestDummy)
             return;
 
+        ReleaseActiveContainer(resetBodyHidden: true);
         FlattenHorizontalRotation();
         currentLurkSubState = LurkSubState.None;
         isCloakedWhileFleeing = false;
