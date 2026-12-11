@@ -21,6 +21,6 @@ Evidence levels used below: **Implemented** (code written), **Compile-checked** 
 | K | Validator, self-test, ownership audit | Implemented | Validator and self-test not run in Unity |
 
 ## Not done yet
-- MainMenu.unity is **not** modified. Run `Tools > House of Ghosts > Menu > Install Main Menu` once (see HouseIntegration.md).
+- MainMenu.unity is hooked up by a hand edit of the scene file (not done through the Unity Editor). Open it once and check it looks right.
 - Real audio clips for door, creaks, knocks, thunder, wind, lamp hum and music.
 - Running in Unity: compile in the real Editor, self-test, validator, screenshots, Quest 3 test.

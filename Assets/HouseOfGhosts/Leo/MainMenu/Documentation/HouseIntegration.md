@@ -1,6 +1,8 @@
 # Hooking the menu into the house
 
-MainMenu.unity has **not** been changed in this PR. To switch to the new menu:
+MainMenu.unity is already switched over in this PR: it has a **Haunted Main Menu** object (with the door, moon light, player spawn and anchors bound), and the old `Door Main Menu` canvas is disabled, not deleted. To switch back, enable `Door Main Menu` and disable `Haunted Main Menu`.
+
+If you ever need to set it up again (for example in a new scene copy):
 
 1. Open `Assets/HouseOfGhosts/Scenes/LeoScenes/MainMenu.unity`.
 2. Run `Tools > House of Ghosts > Menu > Install Main Menu (open MainMenu scene)`.

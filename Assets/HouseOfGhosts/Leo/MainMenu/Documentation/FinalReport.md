@@ -20,7 +20,7 @@ Because the check used stubs, the real Unity compile may still show small API mi
 ## What Leo needs to do
 1. Pull the branch (`git lfs pull` for the fonts) and open the project. Fix any compile error (tell Claude the message).
 2. Run `Tools > House of Ghosts > Menu > Run Self-Test` and `Validate Menu Setup`.
-3. Open MainMenu.unity, run `Install Main Menu`, save.
+3. Open MainMenu.unity (already switched to the new menu) and press Play.
 4. Try it in the headset with Quest3Testing.md.
 
 ## Known gaps
