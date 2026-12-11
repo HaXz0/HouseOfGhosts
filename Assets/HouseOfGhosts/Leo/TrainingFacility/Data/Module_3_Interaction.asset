@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa324dea04b491c43b2ba4fa44e4afed, type: 3}
+  m_Name: Module_3_Interaction
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Training.TrainingModuleDefinition
+  moduleId: interaction
+  displayName: Physical Interaction
+  description: 'Use your hands: pick things up, pass them over, open a cupboard and
+    a drawer, flip a switch.'
+  prerequisites:
+  - movement
+  objectives:
+  - id: grab
+    title: Pick something up
+    instruction: Pick up any loose object from the tables.
+    hint: Reach into the object and squeeze the grip. Let go of the grip to drop
+      it.
+    inputHint: Grip button
+  - id: swap
+    title: Pass it to your other hand
+    instruction: Take an object with one hand, then grab it with the other.
+    hint: Hold it in one hand and squeeze the grip of your other hand on it.
+    inputHint: Grip button on the other controller
+  - id: door
+    title: Open the cupboard
+    instruction: Open the cupboard door.
+    hint: Grab the door handle and swing it open.
+    inputHint: Grip button, then move your hand
+  - id: drawer
+    title: Pull the drawer
+    instruction: Pull the drawer out.
+    hint: Grab the drawer handle and pull it towards you.
+    inputHint: Grip button, then pull
+  - id: lamp
+    title: Use the light switch
+    instruction: Switch the lamp on or off.
+    hint: Touch the switch at the lamp station with your hand and press it.
+    inputHint: Grip or trigger on the switch
+  completionMessage: Your hands work. Everything in a haunted house is opened, pulled
+    and switched the same way.

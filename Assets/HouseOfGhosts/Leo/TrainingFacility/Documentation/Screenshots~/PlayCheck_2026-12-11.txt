@@ -1,0 +1,16 @@
+Training Facility play check
+Unity 6000.3.27f2, 2026-12-11 14:54, editor play mode without a headset, batch mode
+Result: 8 passed, 0 failed
+
+PASS  Scene boots with one of everything; modes switch without a reload
+PASS  A real Holy Pistol shot scores on the target it strikes; a miss counts as a miss
+      Centre hit on 'ring-1' scored 300 points.
+PASS  Every range challenge starts and stops; Precision runs from start to result
+      Precision result: 300 points, grade D.
+PASS  Spectral target needs the flashlight beam before a shot counts
+      The beam itself was simulated by the target's public ReportExposed call; the pistol shot was real.
+PASS  Laboratory: the pistol banishes the training ghost; emergency reset recovers
+PASS  Laboratory: the flashlight beam is detected on the training ghost
+      Beam held on the ghost: lit True, capture progress 0.13.
+PASS  Investigation: starts randomised, resets cleanly, same seed gives the same run
+PASS  Equipment: recall and room resets run without errors

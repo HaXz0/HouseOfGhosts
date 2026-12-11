@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa324dea04b491c43b2ba4fa44e4afed, type: 3}
+  m_Name: Module_5_Range
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Training.TrainingModuleDefinition
+  moduleId: range
+  displayName: Shooting Range
+  description: Learn the pistol's rhythm on real targets, then run a timed challenge.
+  prerequisites:
+  - equipment
+  objectives:
+  - id: line
+    title: Step up to the firing line
+    instruction: Walk to the firing line.
+    hint: The firing line is the counter with the gold stripe. Stay behind it.
+    inputHint: Teleport or walk
+  - id: hits
+    title: Hit three targets
+    instruction: Hit three targets in free practice.
+    hint: Line up the sights, squeeze the trigger, rack the slide, repeat. The centre
+      of a target scores most.
+    inputHint: 'Trigger: fire. Free hand on the slide: rack.'
+  - id: challenge
+    title: Finish a challenge
+    instruction: Pick a challenge on the terminal and press START.
+    hint: PRECISION is a calm first choice. The scoreboard above the lane shows your
+      result.
+    inputHint: Point at the terminal and pull the trigger
+  completionMessage: 'Range qualified. Come back any time: every challenge keeps
+    your personal best.'

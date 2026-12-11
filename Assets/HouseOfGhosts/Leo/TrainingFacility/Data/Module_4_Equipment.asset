@@ -1,0 +1,74 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa324dea04b491c43b2ba4fa44e4afed, type: 3}
+  m_Name: Module_4_Equipment
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Training.TrainingModuleDefinition
+  moduleId: equipment
+  displayName: Equipment
+  description: 'Your two tools: the flashlight and the Holy Pistol. Both live on
+    your belt.'
+  prerequisites:
+  - interaction
+  objectives:
+  - id: draw-light
+    title: Take the flashlight
+    instruction: Take the flashlight from your belt.
+    hint: 'Look down: it hangs on your left hip. Reach for it and squeeze the grip.'
+    inputHint: Grip button
+  - id: light-on
+    title: Switch it on
+    instruction: Switch the flashlight on.
+    hint: While holding it, pull the trigger once.
+    inputHint: Trigger
+  - id: uv
+    title: Switch to UV
+    instruction: Switch the beam to ultraviolet.
+    hint: Hold the flashlight and press the primary button. Only the normal white
+      beam weakens and captures a ghost.
+    inputHint: Primary button (A / X) while holding the flashlight
+  - id: holster-light
+    title: Put it back
+    instruction: Let go of the flashlight.
+    hint: Open your hand. The flashlight flies back to your belt by itself.
+    inputHint: Release the grip
+  - id: draw-pistol
+    title: Draw the Holy Pistol
+    instruction: Take the Holy Pistol from your right hip.
+    hint: Look down at your right hip and grab it.
+    inputHint: Grip button
+  - id: fire
+    title: Fire at the steel plate
+    instruction: Aim at the steel plate and fire.
+    hint: 'Pull the trigger. If nothing happens, the pistol needs a round in the
+      chamber: rack the slide.'
+    inputHint: Trigger
+  - id: rack
+    title: Rack the slide
+    instruction: Rack the slide to chamber the next round.
+    hint: With your free hand, hold the trigger on the slide at the top of the pistol
+      and pull it back.
+    inputHint: 'Free hand: trigger on the slide, pull back'
+  - id: reload
+    title: Reload
+    instruction: Empty the pistol, then insert a new magazine.
+    hint: Fire until it is empty. Take a magazine from the tray with your free hand
+      and push it into the grip. Magazines can only be taken when the pistol is empty.
+    inputHint: 'Secondary button (B / Y): drop the magazine. Free hand grip: take
+      a new one.'
+  - id: recall
+    title: Recall your equipment
+    instruction: Press a RECALL button at one of the stations.
+    hint: Lost a tool? Every station has a recall button, and so does the reception
+      desk.
+    inputHint: Point at the button and pull the trigger
+  completionMessage: Equipment check complete. Let go of a tool and it returns to
+    your belt.

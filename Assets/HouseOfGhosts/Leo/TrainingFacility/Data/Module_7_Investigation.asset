@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa324dea04b491c43b2ba4fa44e4afed, type: 3}
+  m_Name: Module_7_Investigation
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Training.TrainingModuleDefinition
+  moduleId: investigation
+  displayName: Final Investigation
+  description: 'Everything together in a mock house: equip, enter, find the ghost,
+    capture her, get out.'
+  prerequisites:
+  - range
+  - laboratory
+  objectives:
+  - id: finish
+    title: Complete the investigation
+    instruction: Press START INVESTIGATION on the briefing board and follow the steps.
+    hint: 'The board lists the steps. The ghost is in one of the rooms: listen for
+      her and sweep with your flashlight.'
+    inputHint: Everything you have learned
+  completionMessage: Investigation complete. You are ready for the real house.

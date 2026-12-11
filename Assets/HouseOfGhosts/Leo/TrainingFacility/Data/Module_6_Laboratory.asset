@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa324dea04b491c43b2ba4fa44e4afed, type: 3}
+  m_Name: Module_6_Laboratory
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Training.TrainingModuleDefinition
+  moduleId: laboratory
+  displayName: Paranormal Laboratory
+  description: 'Meet a harmless training ghost and practise the real capture: weaken
+    her with light, banish her with the pistol.'
+  prerequisites:
+  - equipment
+  objectives:
+  - id: detect
+    title: Complete the DETECT scenario
+    instruction: Choose DETECT on the terminal, press START SCENARIO, then find the
+      ghost with your flashlight.
+    hint: The terminal is on the wall beside the containment area. Hold the white
+      beam on the ghost for 2 seconds.
+    inputHint: 'Point at the terminal and pull the trigger. Flashlight trigger: on
+      / off.'
+  - id: light
+    title: Track a moving ghost
+    instruction: Start OBSERVE and keep the normal beam on the moving ghost for 3
+      seconds.
+    hint: Use the white beam, not UV. A lit ghost changes colour and slows down,
+      exactly like in the house.
+    inputHint: 'Flashlight trigger: on / off'
+  - id: capture
+    title: Capture the ghost
+    instruction: Start PISTOL BANISH, find her with the flashlight and banish her
+      with one Holy Pistol shot.
+    hint: 'A shot only hits a ghost you can see: when she fades out, wait or expose
+      her with the beam. Light alone also captures, but takes about 15 seconds of
+      beam time.'
+    inputHint: Flashlight in one hand, pistol in the other
+  completionMessage: You can find and capture a ghost. In the house she will not
+    stand still for you.

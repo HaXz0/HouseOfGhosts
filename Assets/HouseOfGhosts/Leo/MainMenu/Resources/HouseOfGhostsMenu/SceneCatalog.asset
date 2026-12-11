@@ -17,7 +17,8 @@ MonoBehaviour:
   entries:
   - sceneName: PlayerTestScene
     displayName: Player Test Range
-    description: 'Development range: try walking, teleporting, grabbing physics props, the flashlight and the belt.'
+    description: 'Development range: try walking, teleporting, grabbing physics props,
+      the flashlight and the belt.'
     thumbnail: {fileID: 0}
     difficulty: 
     available: 1
@@ -27,11 +28,24 @@ MonoBehaviour:
     note: 'Development scene (Leo). Pause menu: left controller menu button.'
   - sceneName: KhamidPlayground
     displayName: Ghost Playground
-    description: 'Development arena for the ghost: hiding spots, rounds, the danger meter and the holy pistol.'
+    description: 'Development arena for the ghost: hiding spots, rounds, the danger
+      meter and the holy pistol.'
     thumbnail: {fileID: 0}
     difficulty: 
     available: 1
     developmentOnly: 1
     sortOrder: 20
     pauseMenu: 0
-    note: 'Development scene (Khamid). The pause menu is off here until Khamid agrees.'
+    note: Development scene (Khamid). The pause menu is off here until Khamid agrees.
+  - sceneName: TrainingFacility
+    displayName: Training Facility
+    description: 'Optional training: movement, your equipment, the shooting range,
+      a ghost laboratory and a practice investigation.'
+    thumbnail: {fileID: 0}
+    difficulty: Tutorial
+    available: 1
+    developmentOnly: 0
+    sortOrder: 5
+    pauseMenu: 1
+    note: Training Facility (Leo). Needs to be in the Build Profiles scene list before
+      it can be loaded from the menu.

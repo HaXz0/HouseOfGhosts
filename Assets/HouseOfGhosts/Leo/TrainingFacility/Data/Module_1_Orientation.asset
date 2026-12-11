@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: aa324dea04b491c43b2ba4fa44e4afed, type: 3}
+  m_Name: Module_1_Orientation
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Training.TrainingModuleDefinition
+  moduleId: orientation
+  displayName: VR Orientation
+  description: 'Get your bearings: look around, use a panel, find the pause menu
+    and take your first steps.'
+  prerequisites: []
+  objectives:
+  - id: look
+    title: Look around
+    instruction: Turn your head and look around the whole reception.
+    hint: Look left and right, all the way round. Turning your body or using the
+      turn stick both count.
+    inputHint: Move your head, or right thumbstick left / right to turn
+  - id: pause
+    title: Open and close the pause menu
+    instruction: Open the pause menu, then choose Resume.
+    hint: The pause menu has the settings, a recentre button and the way out. It
+      is always available.
+    inputHint: 'Left controller: menu button'
+  - id: walk
+    title: Step onto the gold circle
+    instruction: Move onto the gold circle in front of the corridor door.
+    hint: Teleport there or walk there, whichever you prefer.
+    inputHint: 'Thumbstick forward and release: teleport. Smooth movement can be
+      switched on in the comfort settings.'
+  completionMessage: You know your way around. The corridor ahead leads to every
+    training room.

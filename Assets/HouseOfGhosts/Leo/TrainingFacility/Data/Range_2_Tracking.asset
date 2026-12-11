@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b5a4cdffbc045678d88d9da924617e5e, type: 3}
+  m_Name: Range_2_Tracking
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Training.RangeChallengeDefinition
+  challengeId: tracking
+  displayName: TRACKING
+  description: Moving targets on rails. Lead the target and fire as it passes your
+    sights.
+  mode: 2
+  durations:
+  - 60
+  - 90
+  - 120
+  defaultDuration: 1
+  reraiseDelay: 1.5
+  spawnInterval: 4
+  activeWindow: 6
+  maxSimultaneous: 2
+  moverSpeed: 1
+  waves: 6
+  firstWaveTargets: 2
+  multiplierPerWave: 0.25
+  waveClearBonus: 150
+  windowScale: {x: 1.35, y: 1, z: 0.75}
+  intervalScale: {x: 1.25, y: 1, z: 0.8}
+  speedScale: {x: 0.7, y: 1, z: 1.4}
+  grades:
+    s: 4200
+    a: 3000
+    b: 1900
+    c: 900
