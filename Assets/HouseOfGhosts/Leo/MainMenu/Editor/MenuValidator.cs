@@ -154,15 +154,13 @@ namespace HouseOfGhosts.Menu.EditorTools
             if (scene.path == MenuOwnership.MainMenuScenePath)
             {
                 if (menus.Length == 0)
-                    errors.Add("MainMenu scene has no HauntedMainMenu. Use Tools > House of Ghosts > Menu > Install Main Menu.");
+                    errors.Add("MainMenu scene has no HauntedMainMenu. Add HauntedMainMenu and MenuEnvironmentBinding to a root object.");
                 if (menus.Length > 1)
                     errors.Add("MainMenu scene has more than one HauntedMainMenu.");
                 if (origins.Length == 0)
                     errors.Add("MainMenu scene has no active XR Origin.");
                 if (eventSystems.Length == 0)
                     errors.Add("MainMenu scene has no EventSystem (XR UI input module).");
-                foreach (var oldMenu in Object.FindObjectsByType<DoorMainMenu>(FindObjectsInactive.Exclude, FindObjectsSortMode.None))
-                    warnings.Add($"The old Door Main Menu '{oldMenu.name}' is still active next to the new menu.");
             }
 
             foreach (var menu in menus)

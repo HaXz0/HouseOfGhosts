@@ -39,8 +39,7 @@ The wrist menu in PlayerTestScene and the new menus stay in sync through `Comfor
 - `ArmsVRController`: `UseUnscaledTime` so arms keep following the hands while paused.
 - `PlayerTestSceneComfortSettings`: listens for changes from other menus, closes itself and cancels calibration when the game pauses.
 
-## Editor tools (`Tools > House of Ghosts > Menu`)
-- **Install Main Menu**: sets up MainMenu.unity (see HouseIntegration.md).
+## Optional editor tools (`Tools > House of Ghosts > Menu`, none are required)
 - **Bind Selected As/...**: assign the selected object as door, hinge, handle, window, sound point and so on.
 - **Validate Menu Setup**: checks fonts, catalog vs. build settings, audio slots, duplicate XR Origins/EventSystems, bindings and file ownership.
 - **Run Self-Test**: 11 edit-mode checks. Backs up and restores PlayerPrefs it touches.

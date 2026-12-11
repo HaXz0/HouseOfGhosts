@@ -5,7 +5,8 @@ Write allowlist: `Assets/HouseOfGhosts/Leo/**` and `Assets/HouseOfGhosts/Scenes/
 Result of `git status` before commit: every change is under `Assets/HouseOfGhosts/Leo/`.
 - Modified: `Leo/Scripts/ArmsVRController.cs`, `Leo/Scripts/ComfortSettings.cs`, `Leo/Scripts/PlayerTestSceneComfortSettings.cs`.
 - Added: `Leo/MainMenu/**` and `Leo/MainMenu.meta`.
-- Modified: `Scenes/LeoScenes/MainMenu.unity` (Leo's scene, at Leo's request): added the Haunted Main Menu object and disabled the old Door Main Menu.
+- Modified: `Scenes/LeoScenes/MainMenu.unity` (Leo's scene, at Leo's request): added the Haunted Main Menu object and removed the old Door Main Menu.
+- Deleted (Leo's request): `Leo/Scripts/DoorMainMenu.cs`, `Leo/Scripts/MainMenuSceneBuilder.cs` and their metas.
 
 Not touched: Khamid's, Pascal's and Ferron's folders, any other scene, ProjectSettings, Packages, input action assets, other `.meta` files.
 

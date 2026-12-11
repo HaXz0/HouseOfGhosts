@@ -12,7 +12,7 @@ namespace HouseOfGhosts.Menu
     /// EventSystem (it never creates a second XR Origin, EventSystem or interaction manager) and talks to the house only
     /// through <see cref="MenuEnvironmentBinding"/>.
     /// Pages: first-launch welcome, main, investigation selection, settings (4 categories), How to Play, credits.
-    /// Add this component plus a binding to the MainMenu scene (Tools > House of Ghosts > Menu > Install Main Menu).
+    /// Add this component plus a binding to the MainMenu scene (already done in MainMenu.unity).
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class HauntedMainMenu : MonoBehaviour
