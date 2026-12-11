@@ -187,6 +187,14 @@ public sealed class ArmsVRController : MonoBehaviour
     float baselineRightArmLength;
     bool baselineCaptured;
 
+    /// <summary>
+    /// When true the arms animate on unscaled time, so they keep following the controllers while the game is paused
+    /// (Time.timeScale = 0). Set by the pause menu (HouseOfGhosts.Menu.GamePause).
+    /// </summary>
+    public static bool UseUnscaledTime { get; set; }
+
+    static float DeltaTime => UseUnscaledTime ? Time.unscaledDeltaTime : Time.deltaTime;
+
     /// <summary>Player standing height in meters.</summary>
     public float PlayerHeight => playerHeight;
     public Vector3 LeftWristRotationOffset => leftWristRotationOffset;
@@ -556,7 +564,7 @@ public sealed class ArmsVRController : MonoBehaviour
         UpdateFingers(leftRig, leftGripClip, 0);
         UpdateFingers(rightRig, rightGripClip, 1);
         rigBuilder.SyncLayers();
-        graph.Evaluate(Time.deltaTime);
+        graph.Evaluate(DeltaTime);
         ApplyForearmTwist(leftHand, leftConstraintWeight);
         ApplyForearmTwist(rightHand, rightConstraintWeight);
     }
@@ -679,7 +687,7 @@ public sealed class ArmsVRController : MonoBehaviour
         }
 
         var desiredWeight = tracked && hasPose ? 1f : 0f;
-        constraintWeight = Mathf.MoveTowards(constraintWeight, desiredWeight, Time.deltaTime / k_TrackingFadeSeconds);
+        constraintWeight = Mathf.MoveTowards(constraintWeight, desiredWeight, DeltaTime / k_TrackingFadeSeconds);
     }
 
     // Grip pose in the controllers' parent (tracking) space. Falls back to the controller transform without grip data.
@@ -741,7 +749,7 @@ public sealed class ArmsVRController : MonoBehaviour
 
     static float SmoothingBlend(float sharpness)
     {
-        return 1f - Mathf.Exp(-sharpness * Time.deltaTime);
+        return 1f - Mathf.Exp(-sharpness * DeltaTime);
     }
 
     Vector3 SoftenReach(Vector3 root, Vector3 mid, Vector3 tip, Vector3 desired)

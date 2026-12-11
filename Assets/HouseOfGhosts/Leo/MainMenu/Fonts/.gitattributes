@@ -1,0 +1,3 @@
+# These three small font files are stored as plain git objects instead of LFS
+# (the cloud session that added them could not reach the LFS server).
+*.ttf -filter -diff -merge binary

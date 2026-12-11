@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 744c6a687d9e485e96578aa19505035d, type: 3}
+  m_Name: MenuTheme
+  m_EditorClassIdentifier: 
+  midnight: {r: 0.070588, g: 0.086275, b: 0.098039, a: 1}
+  charcoal: {r: 0.160784, g: 0.176471, b: 0.172549, a: 1}
+  weatheredWood: {r: 0.380392, g: 0.333333, b: 0.282353, a: 1}
+  antiqueGold: {r: 0.772549, g: 0.650980, b: 0.458824, a: 1}
+  ivory: {r: 0.909804, g: 0.874510, b: 0.803922, a: 1}
+  mutedText: {r: 0.600000, g: 0.584314, b: 0.545098, a: 1}
+  danger: {r: 0.690196, g: 0.384314, b: 0.309804, a: 1}
+  panelOpacity: 0.94
+  displayFontSource: {fileID: 12800000, guid: 937f628263d443a29e92efe703d510f6, type: 3}
+  displayFont: {fileID: 0}
+  bodyFontSource: {fileID: 12800000, guid: 89e02250929946be94c558eaaa3a3ca8, type: 3}
+  bodyBoldFontSource: {fileID: 12800000, guid: 2c3ea46e67f042b78f3b5ccf8d7cc84a, type: 3}
+  bodyFont: {fileID: 0}
+  titleSize: 74
+  overlineSize: 26
+  headingSize: 46
+  primaryLabelSize: 36
+  labelSize: 29
+  bodySize: 25
+  captionSize: 21
+  hoverFadeTime: 0.08
+  pageFadeTime: 0.16
+  dialogFadeTime: 0.14
+  titleRevealTime: 1.1
+  pressedScale: 0.97
+  hoverScale: 1.015
