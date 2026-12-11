@@ -68,6 +68,7 @@ public class Round6FinaleManager : MonoBehaviour
     private Coroutine m_FlashlightFlickerCoroutine;
     private Coroutine m_SpecialRespawnCoroutine;
     private bool m_FlashlightLockedOff = false;
+    private readonly RaycastHit[] m_FloorRayHits = new RaycastHit[12];
 
     public bool IsRound6Active => isRound6Active;
     public bool IsFinaleSequencePlaying => isFinaleSequencePlaying;
@@ -343,22 +344,33 @@ public class Round6FinaleManager : MonoBehaviour
             dangerMeter.SetPausedForFinale(true);
         }
 
-        // Ground the finale stage neatly on the real floor right beneath the ghost!
+        // Ground the finale stage neatly on the real floor right beneath the ghost (skipping ghost/player/pickup colliders!)
         Vector3 floorAnchor = target != null ? target.transform.position : hitPoint;
-        if (Physics.Raycast(floorAnchor + Vector3.up * 1.2f, Vector3.down, out RaycastHit floorHit, 5.0f, ~0, QueryTriggerInteraction.Ignore))
+        int hitCount = Physics.RaycastNonAlloc(floorAnchor + Vector3.up * 1.2f, Vector3.down, m_FloorRayHits, 6.0f, ~0, QueryTriggerInteraction.Ignore);
+        bool foundFloor = false;
+        float closestFloorDist = float.MaxValue;
+        for (int i = 0; i < hitCount; i++)
         {
-            if (floorHit.collider.GetComponentInParent<GhostTarget>() == null)
+            RaycastHit hit = m_FloorRayHits[i];
+            Collider col = hit.collider;
+            if (col == null || col.attachedRigidbody != null)
+                continue;
+            if (col.GetComponentInParent<GhostTarget>() != null)
+                continue;
+            if (hit.normal.y < 0.55f)
+                continue;
+
+            if (hit.distance < closestFloorDist)
             {
-                floorAnchor = floorHit.point;
+                closestFloorDist = hit.distance;
+                floorAnchor = hit.point;
+                foundFloor = true;
             }
         }
-        else if (target != null)
+
+        if (!foundFloor && target != null)
         {
-            Collider col = target.GetComponent<Collider>();
-            if (col != null)
-            {
-                floorAnchor = new Vector3(col.bounds.center.x, col.bounds.min.y, col.bounds.center.z);
-            }
+            floorAnchor = new Vector3(target.transform.position.x, 0f, target.transform.position.z);
         }
 
         GhostAI targetAI = target != null ? target.GetComponent<GhostAI>() : ghostAI;

@@ -216,11 +216,7 @@ public class Round6FinaleSequence : MonoBehaviour
         float ghostPivotOffsetY = 0f;
         if (ghostTarget != null)
         {
-            Collider ghostCol = ghostTarget.GetComponent<Collider>();
-            if (ghostCol != null)
-            {
-                ghostPivotOffsetY = Mathf.Max(0f, ghostTarget.transform.position.y - ghostCol.bounds.min.y);
-            }
+            ghostPivotOffsetY = ComputeGhostPivotOffsetY(ghostTarget);
             ghostRestPos = floorAnchorPos + Vector3.up * ghostPivotOffsetY;
             ghostTarget.transform.SetPositionAndRotation(ghostRestPos, stageRotation);
             if (soloPhase == 0 || soloPhase == 1 || soloPhase == 2)
@@ -500,7 +496,7 @@ public class Round6FinaleSequence : MonoBehaviour
                 {
                     nextLungeTime = elapsed + UnityEngine.Random.Range(0.32f, 0.48f);
                     float angle = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
-                    lungeLocalTarget = new Vector3(Mathf.Cos(angle) * ghostStruggleRadius, UnityEngine.Random.Range(-0.04f, 0.14f), Mathf.Sin(angle) * ghostStruggleRadius);
+                    lungeLocalTarget = new Vector3(Mathf.Cos(angle) * ghostStruggleRadius, UnityEngine.Random.Range(0.02f, 0.16f), Mathf.Sin(angle) * ghostStruggleRadius);
                     hasSlammedThisLunge = false;
                 }
 
@@ -935,6 +931,57 @@ public class Round6FinaleSequence : MonoBehaviour
                 systems[i].Play(true);
             }
         }
+    }
+
+    private static float ComputeGhostPivotOffsetY(GhostTarget ghostTarget)
+    {
+        if (ghostTarget == null)
+            return 0f;
+
+        Collider ghostCol = ghostTarget.GetComponent<Collider>();
+        if (ghostCol != null)
+        {
+            // Unity collapses Collider.bounds to zero size when enabled == false (CaptureBySpecialFinalBullet disables it
+            // before launching the finale), so read local collider geometry directly whenever disabled.
+            if (ghostCol.enabled && ghostCol.bounds.size.sqrMagnitude > 0.0001f)
+            {
+                return Mathf.Max(0f, ghostTarget.transform.position.y - ghostCol.bounds.min.y);
+            }
+
+            float scaleY = Mathf.Abs(ghostTarget.transform.lossyScale.y);
+            if (ghostCol is CapsuleCollider cap)
+            {
+                float halfH = Mathf.Max(cap.height * 0.5f, cap.radius);
+                return Mathf.Max(0f, (halfH - cap.center.y) * scaleY);
+            }
+            if (ghostCol is BoxCollider box)
+            {
+                return Mathf.Max(0f, (box.size.y * 0.5f - box.center.y) * scaleY);
+            }
+            if (ghostCol is SphereCollider sph)
+            {
+                return Mathf.Max(0f, (sph.radius - sph.center.y) * scaleY);
+            }
+        }
+
+        // Fallback for future 3D ghost models using child meshes (works even if renderers are disabled)
+        Renderer[] renderers = ghostTarget.GetComponentsInChildren<Renderer>(true);
+        float lowestOffset = 0f;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r == null || r is ParticleSystemRenderer)
+                continue;
+
+            float worldMinY = r.transform.TransformPoint(new Vector3(0f, r.localBounds.min.y, 0f)).y;
+            float offset = ghostTarget.transform.position.y - worldMinY;
+            if (offset > lowestOffset)
+            {
+                lowestOffset = offset;
+            }
+        }
+
+        return Mathf.Max(0f, lowestOffset);
     }
 
     private void SendHapticsAllHands(float amplitude, float duration)

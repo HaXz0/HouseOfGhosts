@@ -749,7 +749,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::GhostAI
   currentState: 0
   currentLurkSubState: 0
-  activeRoundNumber: 1
+  activeRoundNumber: 4
   isPhasingThroughWall: 0
   isCloakedWhileFleeing: 0
   isPerformingCornerCut: 0
