@@ -13,6 +13,9 @@ All code is in `Assets/HouseOfGhosts/Leo/MainMenu`, namespace `HouseOfGhosts.Men
 - `Editor`: installer, validator, self-test, audio importer, ownership guard.
 - `Resources/HouseOfGhostsMenu`: the five data assets (theme, scene catalog, audio library, credits, runtime config).
 
+## Scene view preview
+Outside Play mode, `HauntedMainMenu` builds the main page as a preview so you can see the menu in the Scene view. The preview is never saved into the scene or a build and is removed before Play mode starts. In Play mode the full menu is built as normal.
+
 ## Main menu pages
 - **Main**: ENTER THE HOUSE, then Settings, How to Play, Credits, Quit (with confirm).
 - **Welcome** (first launch only): pick a comfort preset, calibrate height or skip.

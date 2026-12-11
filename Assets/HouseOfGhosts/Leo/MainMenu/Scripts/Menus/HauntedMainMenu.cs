@@ -15,6 +15,7 @@ namespace HouseOfGhosts.Menu
     /// Add this component plus a binding to the MainMenu scene (already done in MainMenu.unity).
     /// </summary>
     [DisallowMultipleComponent]
+    [ExecuteAlways]
     public sealed class HauntedMainMenu : MonoBehaviour
     {
         const string k_MainId = "main";
@@ -49,6 +50,8 @@ namespace HouseOfGhosts.Menu
 
         void Start()
         {
+            if (!Application.isPlaying)
+                return;
             m_Started = true;
             GamePause.ForceResume();
             var camera = Camera.main;
@@ -75,8 +78,26 @@ namespace HouseOfGhosts.Menu
             }
         }
 
+        void OnEnable()
+        {
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+                BuildEditorPreview();
+#endif
+        }
+
+        void OnDisable()
+        {
+#if UNITY_EDITOR
+            if (!Application.isPlaying)
+                DestroyEditorPreview();
+#endif
+        }
+
         void OnDestroy()
         {
+            if (!Application.isPlaying)
+                return;
             m_Settings?.Dispose();
             m_Context?.Rig?.RestoreLocomotion();
             if (m_Started && MenuSettings.HasPendingSave)
@@ -85,11 +106,93 @@ namespace HouseOfGhosts.Menu
 
         void OnApplicationPause(bool paused)
         {
-            if (!paused)
+            if (!paused || !Application.isPlaying)
                 return;
             m_Settings?.CancelCalibration();
             MenuSettings.SaveNow();
         }
+
+#if UNITY_EDITOR
+        // ---------- Scene view preview (edit mode only) ----------
+        // Builds the main page in the Scene view so the menu can be seen and placed without pressing Play.
+        // The preview is never saved into the scene or a build, and it is removed before Play mode starts.
+
+        const HideFlags k_PreviewFlags = HideFlags.DontSaveInEditor | HideFlags.DontSaveInBuild | HideFlags.NotEditable;
+        GameObject m_Preview;
+        bool m_PreviewQueued;
+
+        void OnValidate()
+        {
+            if (Application.isPlaying || m_PreviewQueued)
+                return;
+            m_PreviewQueued = true;
+            UnityEditor.EditorApplication.delayCall += () =>
+            {
+                if (this == null)
+                    return;
+                m_PreviewQueued = false;
+                if (!Application.isPlaying && isActiveAndEnabled)
+                    BuildEditorPreview();
+            };
+        }
+
+        void BuildEditorPreview()
+        {
+            DestroyEditorPreview();
+            if (UnityEditor.EditorApplication.isPlayingOrWillChangePlaymode)
+                return;
+            if (environment == null)
+                environment = GetComponent<MenuEnvironmentBinding>();
+            try
+            {
+                m_Context = new MenuContext { Host = this, InGame = false, RequestRebuild = _ => { } };
+                var navigator = BuildShell("Haunted Main Menu (Scene view preview)");
+                m_Preview = m_Canvas.gameObject;
+                BuildMainPage();
+                var page = navigator.Get(k_MainId);
+                if (page != null)
+                {
+                    page.gameObject.SetActive(true);
+                    page.Group.alpha = 1f;
+                }
+                foreach (var t in m_Preview.GetComponentsInChildren<Transform>(true))
+                {
+                    t.gameObject.hideFlags = k_PreviewFlags;
+                    foreach (var component in t.GetComponents<Component>())
+                        if (component != null)
+                            component.hideFlags = k_PreviewFlags;
+                }
+            }
+            catch (System.Exception exception)
+            {
+                Debug.LogWarning("House of Ghosts menu: Scene view preview failed (Play mode is not affected).\n" + exception, this);
+                DestroyEditorPreview();
+            }
+            finally
+            {
+                m_Context = null;
+                m_Canvas = null;
+                m_CanvasGroup = null;
+            }
+        }
+
+        void DestroyEditorPreview()
+        {
+            if (m_Preview != null)
+                DestroyImmediate(m_Preview);
+            m_Preview = null;
+            // Also clean up a preview left behind by a script reload.
+            var anchor = environment != null && environment.menuAnchor != null ? environment.menuAnchor : transform;
+            if (anchor == null)
+                return;
+            for (var i = anchor.childCount - 1; i >= 0; i--)
+            {
+                var child = anchor.GetChild(i).gameObject;
+                if ((child.hideFlags & HideFlags.DontSaveInEditor) != 0 && child.name.EndsWith("(Scene view preview)"))
+                    DestroyImmediate(child);
+            }
+        }
+#endif
 
         // ---------- Construction ----------
 
@@ -116,13 +219,34 @@ namespace HouseOfGhosts.Menu
 
         void BuildMenu(string openPage)
         {
+            var navigator = BuildShell("Haunted Main Menu Canvas");
+            var root = (RectTransform)m_Canvas.transform;
+            m_Context.Dialog = MenuDialog.Create(m_Context.Builder, root, navigator);
+
+            BuildMainPage();
+            BuildWelcomePage();
+            BuildScenePage();
+            m_Settings = new SettingsPages(m_Context);
+            m_Settings.Build();
+            InfoPages.BuildHowToPlay(m_Context, BackToMain);
+            InfoPages.BuildCredits(m_Context, BackToMain);
+            m_Context.WireHints(root);
+
+            navigator.PageChanged += OnPageChanged;
+            navigator.ShowRoot(openPage);
+            m_Settings.RefreshAll();
+        }
+
+        /// <summary>Canvas, panel, page root, navigator and footer: everything except the pages.</summary>
+        MenuNavigator BuildShell(string canvasName)
+        {
             var theme = MenuTheme.Current;
             var builder = new MenuBuilder(theme, MenuSettings.LargeText ? 1.12f : 1f);
             var anchor = environment != null && environment.menuAnchor != null ? environment.menuAnchor : null;
             var worldWidth = environment != null ? environment.menuWorldWidth : 2.4f;
             var camera = Camera.main;
 
-            m_Canvas = builder.CreateWorldCanvas("Haunted Main Menu Canvas", anchor != null ? anchor : transform, designSize, worldWidth, camera, 10);
+            m_Canvas = builder.CreateWorldCanvas(canvasName, anchor != null ? anchor : transform, designSize, worldWidth, camera, 10);
             if (anchor == null)
                 PlaceInFrontOfPlayer(m_Canvas.transform, camera, 2.5f);
             m_CanvasGroup = m_Canvas.gameObject.AddComponent<CanvasGroup>();
@@ -145,21 +269,7 @@ namespace HouseOfGhosts.Menu
             m_Context.SetDefaultFooter("Point with a controller and pull the trigger to select.");
             var version = builder.Text(panel, "Build Info", Debug.isDebugBuild ? InfoPages.BuildInfo : "", theme.captionSize * 0.8f, MenuTheme.WithAlpha(theme.mutedText, 0.6f), theme.BodyFont, TextAlignmentOptions.BottomRight);
             MenuBuilder.Place(version.rectTransform, new Vector2(1f, 0f), new Vector2(-190f, 26f), new Vector2(320f, 26f));
-
-            m_Context.Dialog = MenuDialog.Create(builder, root, navigator);
-
-            BuildMainPage();
-            BuildWelcomePage();
-            BuildScenePage();
-            m_Settings = new SettingsPages(m_Context);
-            m_Settings.Build();
-            InfoPages.BuildHowToPlay(m_Context, BackToMain);
-            InfoPages.BuildCredits(m_Context, BackToMain);
-            m_Context.WireHints(root);
-
-            navigator.PageChanged += OnPageChanged;
-            navigator.ShowRoot(openPage);
-            m_Settings.RefreshAll();
+            return navigator;
         }
 
         /// <summary>Rebuilds every page (used by Large Text) and reopens <paramref name="pageId"/>.</summary>

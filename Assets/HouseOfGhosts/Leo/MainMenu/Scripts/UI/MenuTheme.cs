@@ -129,6 +129,13 @@ namespace HouseOfGhosts.Menu
                 return null;
             }
             asset.name = source.name + " (Dynamic SDF)";
+            asset.hideFlags = HideFlags.DontSave;
+            if (asset.material != null)
+                asset.material.hideFlags = HideFlags.DontSave;
+            if (asset.atlasTextures != null)
+                foreach (var atlas in asset.atlasTextures)
+                    if (atlas != null)
+                        atlas.hideFlags = HideFlags.DontSave;
             // Pre-fill the atlas once so text does not hitch the first time a page opens.
             asset.TryAddCharacters("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789&'.,:;-!?()%/°·… ", out _);
             return asset;
