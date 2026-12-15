@@ -1,9 +1,10 @@
+using HouseOfGhosts.Pointer;
 using Unity.XR.CoreUtils;
 using UnityEngine;
 
 /// <summary>
 /// Makes the player physical: rigidbody hands and fingers that collide with the world, a body that pushes
-/// loose objects, and a laser pointer that only reaches nearby UI.
+/// loose objects, and the House of Ghosts laser pointer, which only reaches nearby UI.
 /// <see cref="ArmsVRController"/> adds this automatically. Add it to the ArmsVR object yourself to tune it in the
 /// Inspector, or disable it there to go back to hands that pass through everything.
 /// </summary>
@@ -114,6 +115,9 @@ public sealed class PhysicsPlayerRig : MonoBehaviour
 
         if (restrictLaserPointer && m_Origin.GetComponent<InteractorRayVisibility>() == null)
             m_Origin.gameObject.AddComponent<InteractorRayVisibility>();
+
+        // Replaces XRI's thin default ray, with or without the restriction above.
+        LaserPointer.Install(m_Origin.gameObject);
     }
 
     void Teardown()

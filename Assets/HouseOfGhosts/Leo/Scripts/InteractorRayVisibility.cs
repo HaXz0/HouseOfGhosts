@@ -1,14 +1,14 @@
+using HouseOfGhosts.Pointer;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Filtering;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
 using UnityEngine.XR.Interaction.Toolkit.Interactors;
 using UnityEngine.XR.Interaction.Toolkit.Interactors.Casters;
-using UnityEngine.XR.Interaction.Toolkit.Interactors.Visuals;
 
 /// <summary>
-/// Controls the near-far laser pointers. By default the laser only works on UI and only within a limited range;
-/// objects have to be grabbed by reaching for them. The ray stays hidden until it points at something it can use.
-/// Add this to the XR Origin.
+/// Rules of the near-far laser pointers. By default the laser only works on UI and only within a limited range;
+/// objects have to be grabbed by reaching for them. The pointer stays hidden until it points at something it can use.
+/// Add this to the XR Origin. How the pointer looks is the job of <see cref="LaserPointer"/>, which this adds.
 /// </summary>
 [DisallowMultipleComponent]
 public sealed class InteractorRayVisibility : MonoBehaviour
@@ -19,10 +19,17 @@ public sealed class InteractorRayVisibility : MonoBehaviour
     [SerializeField, Min(0.5f)] float maxRayDistance = 5f;
     [Tooltip("With UI Only on: how close the controller has to be to an object to grab or use it, in meters.")]
     [SerializeField, Min(0.05f)] float nearGrabReach = 0.2f;
-    [Tooltip("Show the ray when it points at a world-space UI element such as a menu button.")]
+    [Tooltip("Show the pointer when it is aimed at a world-space menu.")]
     [SerializeField] bool showOnUI = true;
-    [Tooltip("Show the ray when it points at an object that can be grabbed or interacted with. Ignored while UI Only is on.")]
+    [Tooltip("Show the pointer when it is on an object that can be grabbed or interacted with. Ignored while UI Only is on.")]
     [SerializeField] bool showOnInteractable = true;
+
+    /// <summary>The laser only works on UI; objects need a near grab.</summary>
+    public bool UiOnly => uiOnly;
+    /// <summary>The pointer is drawn while it is aimed at a menu.</summary>
+    public bool ShowOnUI => showOnUI;
+    /// <summary>The pointer is drawn on objects that can be used from a distance.</summary>
+    public bool ShowOnInteractable => showOnInteractable && !uiOnly;
 
     // Rejects hovering and selecting anything that is out of arm's reach, which leaves the far ray with only UI.
     sealed class NearOnlyFilter : IXRHoverFilter, IXRSelectFilter
@@ -52,7 +59,6 @@ public sealed class InteractorRayVisibility : MonoBehaviour
     }
 
     NearFarInteractor[] m_Interactors;
-    CurveVisualController[] m_Visuals;
     float[] m_OriginalCastDistances;
     NearOnlyFilter m_Filter;
 
@@ -60,12 +66,10 @@ public sealed class InteractorRayVisibility : MonoBehaviour
     {
         m_Filter ??= new NearOnlyFilter(this);
         m_Interactors = GetComponentsInChildren<NearFarInteractor>(true);
-        m_Visuals = new CurveVisualController[m_Interactors.Length];
         m_OriginalCastDistances = new float[m_Interactors.Length];
         for (var index = 0; index < m_Interactors.Length; index++)
         {
             var interactor = m_Interactors[index];
-            m_Visuals[index] = interactor.GetComponentInChildren<CurveVisualController>(true);
             interactor.hoverFilters.Add(m_Filter);
             interactor.selectFilters.Add(m_Filter);
             if (interactor.farInteractionCaster is CurveInteractionCaster caster)
@@ -74,6 +78,9 @@ public sealed class InteractorRayVisibility : MonoBehaviour
                 caster.castDistance = maxRayDistance;
             }
         }
+
+        // The pointer is drawn by the House of Ghosts laser pointer, which takes XRI's default ray off the rig.
+        LaserPointer.Install(gameObject);
     }
 
     void OnDisable()
@@ -81,7 +88,7 @@ public sealed class InteractorRayVisibility : MonoBehaviour
         if (m_Interactors == null)
             return;
 
-        // Give the rays back to XRI's default behaviour when this component is turned off.
+        // Give reach and range back to XRI's defaults when this component is turned off.
         for (var index = 0; index < m_Interactors.Length; index++)
         {
             var interactor = m_Interactors[index];
@@ -92,40 +99,7 @@ public sealed class InteractorRayVisibility : MonoBehaviour
                 if (interactor.farInteractionCaster is CurveInteractionCaster caster && m_OriginalCastDistances[index] > 0f)
                     caster.castDistance = m_OriginalCastDistances[index];
             }
-
-            if (m_Visuals[index] != null)
-                m_Visuals[index].enabled = true;
         }
-    }
-
-    void LateUpdate()
-    {
-        for (var index = 0; index < m_Interactors.Length; index++)
-        {
-            var interactor = m_Interactors[index];
-            var visual = m_Visuals[index];
-            if (interactor == null || visual == null)
-                continue;
-
-            var show = interactor.isActiveAndEnabled && ShouldShow(interactor);
-            if (visual.enabled != show)
-                visual.enabled = show;
-            // The controller stops updating the line when disabled, so hide the renderer it last drew too.
-            var line = visual.lineRenderer;
-            if (!show && line != null && line.enabled)
-                line.enabled = false;
-        }
-    }
-
-    bool ShouldShow(NearFarInteractor interactor)
-    {
-        // Holding something grabbed from a distance keeps the ray visible; near grabs do not need it.
-        if (interactor.hasSelection)
-            return interactor.selectionRegion.Value == NearFarInteractor.Region.Far;
-
-        var endPointType = interactor.TryGetCurveEndPoint(out _);
-        return (showOnInteractable && !uiOnly && endPointType == EndPointType.ValidCastHit) ||
-            (showOnUI && endPointType == EndPointType.UI);
     }
 
     bool IsWithinReach(NearFarInteractor interactor, IXRInteractable interactable)

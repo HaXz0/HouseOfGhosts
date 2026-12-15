@@ -1,0 +1,40 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c882088996fd9f0c5b1024835e09dba7, type: 3}
+  m_Name: LaserPointerStyle
+  m_EditorClassIdentifier: Assembly-CSharp::HouseOfGhosts.Pointer.LaserPointerStyle
+  core: {r: 0.9, g: 1, b: 0.98, a: 1}
+  glow: {r: 0.2, g: 0.92, b: 0.82, a: 0.9}
+  rim: {r: 0.03, g: 0.035, b: 0.045, a: 0.62}
+  beamWidthPerMetre: 0.013
+  beamMinWidth: 0.007
+  beamMaxWidth: 0.04
+  beamCore: 0.22
+  beamStartOffset: 0.04
+  beamStartFade: 0.12
+  beamEndBrightness: 0.8
+  shimmer: 0.12
+  shimmerSpeed: 0.9
+  cursorRadiusPerMetre: 0.026
+  cursorMinRadius: 0.006
+  cursorMaxRadius: 0.09
+  cursorLift: 0.0015
+  fadeInTime: 0.06
+  fadeOutTime: 0.14
+  aimMargin: 0.06
+  aimOpacity: 0.8
+  hoverSpeed: 16
+  pressSpeed: 30
+  rippleTime: 0.32
+  sortingOrder: 31000
+  beamShader: {fileID: 4800000, guid: 8cf29b0b1183b093aa1441794cca28bc, type: 3}
+  cursorShader: {fileID: 4800000, guid: 31d1c32b5f07792dc946db7e36017893, type: 3}
