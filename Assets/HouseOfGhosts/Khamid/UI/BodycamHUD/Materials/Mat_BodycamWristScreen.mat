@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: Mat_BodycamWristScreen
+  m_Shader: {fileID: 4800000, guid: 276440dca3bc2dd499c0991df01c303e, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _MainTex:
+        m_Texture: {fileID: 0}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AlertStrength: 0
+    - _AspectRatio: 1.4782609
+    - _BorderThickness: 0.009
+    - _ColorMask: 15
+    - _GlitchStrength: 0
+    - _GridStrength: 0.032
+    - _ScanlineDensity: 118
+    - _ScanlineSpeed: 0.55
+    - _ScanlineStrength: 0.085
+    - _Stencil: 0
+    - _StencilComp: 8
+    - _StencilOp: 0
+    - _StencilReadMask: 255
+    - _StencilWriteMask: 255
+    - _VignetteStrength: 0.34
+    m_Colors:
+    - _AlertBorderColor: {r: 0.902, g: 0.18, b: 0.239, a: 1}
+    - _BaseColor: {r: 0.052, g: 0.068, b: 0.082, a: 0.96}
+    - _CalmBorderColor: {r: 0.773, g: 0.651, b: 0.459, a: 0.78}
+    - _Color: {r: 1, g: 1, b: 1, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
