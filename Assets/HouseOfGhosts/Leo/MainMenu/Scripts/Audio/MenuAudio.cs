@@ -215,6 +215,20 @@ namespace HouseOfGhosts.Menu
             }
         }
 
+        /// <summary>Brings the wind and other emitters back after a failed scene load faded them out.</summary>
+        public void RestoreEmitters(float fadeTime)
+        {
+            foreach (var emitter in m_Emitters)
+            {
+                if (emitter.source == null)
+                    continue;
+                if (!emitter.source.isPlaying)
+                    emitter.source.Play();
+                Fade(emitter.source, emitter.baseVolume * CategoryVolume(emitter.category), fadeTime, false);
+            }
+            enabled = true;
+        }
+
         void LateUpdate()
         {
             // Emitters belong to scenes; forget the destroyed ones (cheap, list is tiny).

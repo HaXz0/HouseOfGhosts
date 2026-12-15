@@ -136,6 +136,42 @@ namespace HouseOfGhosts.Menu
 
         public void ClearHistory() => m_History.Clear();
 
+        /// <summary>The ids from the root page to the current page, oldest first (used to survive a menu rebuild).</summary>
+        public List<string> CurrentPath()
+        {
+            var path = new List<string>(m_History.Count + 1);
+            foreach (var page in m_History)
+            {
+                if (page != null)
+                    path.Add(page.Id);
+            }
+            path.Reverse();
+            if (m_Current != null)
+                path.Add(m_Current.Id);
+            return path;
+        }
+
+        /// <summary>Shows the last page of <paramref name="path"/> with the earlier ones as Back history. Unknown ids are skipped.</summary>
+        public bool ShowPath(IList<string> path)
+        {
+            if (path == null || path.Count == 0)
+                return false;
+            HideAll();
+            var shown = false;
+            foreach (var id in path)
+            {
+                var page = Get(id);
+                if (page == null)
+                    continue;
+                if (!shown)
+                    Show(page, false);
+                else
+                    Show(page, true);
+                shown = true;
+            }
+            return shown;
+        }
+
         /// <summary>Hides everything instantly (used before the menu is rebuilt or destroyed).</summary>
         public void HideAll()
         {

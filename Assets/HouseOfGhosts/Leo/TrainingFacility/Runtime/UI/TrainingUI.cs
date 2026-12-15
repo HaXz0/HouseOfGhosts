@@ -79,7 +79,7 @@ namespace HouseOfGhosts.Training
         {
             EnsureEventSystem();
             var theme = MenuTheme.Current;
-            var builder = new MenuBuilder(theme, MenuSettings.LargeText ? 1.12f : 1f);
+            var builder = new MenuBuilder(theme, MenuSettings.TextScale);
             var canvas = builder.CreateWorldCanvas(name, anchor, designSize, worldWidth, TrainingPlayer.Head, 5);
             var root = (RectTransform)canvas.transform;
             var panel = builder.Panel(root, "Panel", designSize);

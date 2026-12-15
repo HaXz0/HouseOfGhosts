@@ -358,6 +358,156 @@ namespace HouseOfGhosts.Training.Tests
             }
         }
 
+        [Test]
+        public void Turn_CoverageNeedsARealSweep_AndIgnoresJumps()
+        {
+            float unwrapped = 0f, min = 0f, max = 0f, previous = 0f;
+            // Looking left and right in a small arc for a long time: the old summed angle passed 300 degrees here.
+            for (var frame = 0; frame < 400; frame++)
+            {
+                var yaw = Mathf.Sin(frame * 0.2f) * 30f;
+                TrainingObjective.AddTurnSample(ref unwrapped, ref min, ref max, previous, yaw);
+                previous = yaw;
+            }
+            Assert.Less(max - min, 61f, "wiggling never adds up to a full turn");
+
+            unwrapped = min = max = 0f;
+            previous = 170f;
+            // A sweep across the 180/-180 wrap counts as one continuous turn.
+            for (var yaw = 170f; yaw < 170f + 350f; yaw += 10f)
+            {
+                var wrapped = Mathf.DeltaAngle(0f, yaw);
+                Assert.IsTrue(TrainingObjective.AddTurnSample(ref unwrapped, ref min, ref max, previous, wrapped));
+                previous = wrapped;
+            }
+            Assert.GreaterOrEqual(max - min, 330f, "a full sweep across the wrap reaches the threshold");
+
+            unwrapped = min = max = 0f;
+            Assert.IsFalse(TrainingObjective.AddTurnSample(ref unwrapped, ref min, ref max, 0f, 170f), "a tracking jump or recenter is ignored");
+            Assert.AreEqual(0f, max - min);
+            Assert.IsTrue(TrainingObjective.AddTurnSample(ref unwrapped, ref min, ref max, 0f, -45f), "a 45 degree snap turn counts");
+            Assert.AreEqual(45f, max - min, 0.01f);
+        }
+
+        [Test]
+        public void Module_ResumesBySavedStepIds_AndIgnoresStaleIds()
+        {
+            var gameObject = new GameObject("Test Module");
+            var stationObject = new GameObject("Test Station");
+            var definition = ScriptableObject.CreateInstance<TrainingModuleDefinition>();
+            try
+            {
+                definition.moduleId = TrainingProgressService.Equipment;
+                definition.objectives = new[]
+                {
+                    new TrainingObjectiveDefinition { id = "first", title = "First", instruction = "Recall" },
+                    new TrainingObjectiveDefinition { id = "second", title = "Second", instruction = "Pause" },
+                };
+                var module = gameObject.AddComponent<TutorialModuleController>();
+                module.definition = definition;
+                var first = Watcher(gameObject, "first");
+                first.kind = TrainingObjective.Kind.EquipmentRecalled;
+                module.objectives = new[] { first, Watcher(gameObject, "second") };
+                var station = stationObject.AddComponent<TrainingEquipmentStation>();
+
+                module.StartModule();
+                station.Recall();
+                Assert.AreEqual(1, module.CurrentIndex);
+                CollectionAssert.AreEqual(new[] { "first" }, TrainingProgressService.GetFinishedSteps(definition.moduleId));
+
+                // The player leaves the room (or the game) half-way; next time the module continues at step two.
+                module.ClearRun();
+                Assert.IsTrue(module.StartModule());
+                Assert.IsTrue(module.Resumed);
+                Assert.AreEqual(ObjectiveStatus.Done, module.StatusOf(0));
+                Assert.AreEqual(1, module.CurrentIndex);
+
+                // Restart from the room terminal: from the top, saved steps forgotten.
+                module.StartModule(false);
+                Assert.AreEqual(0, module.CurrentIndex);
+                Assert.IsFalse(module.Resumed);
+                Assert.IsEmpty(TrainingProgressService.GetFinishedSteps(definition.moduleId));
+
+                // A saved id that no longer exists (renamed in a later build) is ignored: fresh start.
+                module.ClearRun();
+                TrainingProgressService.SetFinishedSteps(definition.moduleId, new[] { "renamed-step" });
+                module.StartModule();
+                Assert.IsFalse(module.Resumed);
+                Assert.AreEqual(0, module.CurrentIndex);
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+                Object.DestroyImmediate(stationObject);
+                Object.DestroyImmediate(definition);
+            }
+        }
+
+        [Test]
+        public void ResetTrainingRecord_ReturnsFinishedAndSkippedModulesToIdle()
+        {
+            var gameObject = new GameObject("Test Facility");
+            var definition = ScriptableObject.CreateInstance<TrainingModuleDefinition>();
+            try
+            {
+                definition.moduleId = TrainingProgressService.Movement;
+                definition.objectives = new[] { new TrainingObjectiveDefinition { id = "one", title = "One", instruction = "One" } };
+                var module = gameObject.AddComponent<TutorialModuleController>();
+                module.definition = definition;
+                module.objectives = new[] { Watcher(gameObject, "one") };
+                var manager = gameObject.AddComponent<TrainingFacilityManager>();
+                manager.modules = new[] { module };
+
+                module.StartModule();
+                module.SkipModule();
+                Assert.AreEqual(TutorialModuleController.ModuleRunState.Finished, module.RunState);
+                Assert.AreEqual(TrainingModuleState.Skipped, TrainingProgressService.Get(definition.moduleId));
+
+                manager.ResetTrainingRecord();
+                Assert.AreEqual(TutorialModuleController.ModuleRunState.Idle, module.RunState, "a skipped run no longer lingers after the reset");
+                Assert.AreEqual(ObjectiveStatus.Pending, module.StatusOf(0));
+                Assert.AreEqual(TrainingModuleState.NotStarted, TrainingProgressService.Get(definition.moduleId));
+                Assert.IsFalse(module.objectives[0].IsArmed);
+            }
+            finally
+            {
+                Object.DestroyImmediate(gameObject);
+                Object.DestroyImmediate(definition);
+            }
+        }
+
+        [Test]
+        public void PauseObjective_IsNotEarnedByAnAutomaticPause()
+        {
+            var gameObject = new GameObject("Test Module");
+            var definition = ScriptableObject.CreateInstance<TrainingModuleDefinition>();
+            try
+            {
+                definition.moduleId = TrainingProgressService.Orientation;
+                definition.objectives = new[] { new TrainingObjectiveDefinition { id = "pause", title = "Pause", instruction = "Open the pause menu" } };
+                var module = gameObject.AddComponent<TutorialModuleController>();
+                module.definition = definition;
+                module.objectives = new[] { Watcher(gameObject, "pause") };
+                module.StartModule();
+
+                // Headset taken off and put back on.
+                HouseOfGhosts.Menu.GamePause.Pause(HouseOfGhosts.Menu.PauseSource.Automatic);
+                HouseOfGhosts.Menu.GamePause.ForceResume();
+                Assert.AreEqual(TutorialModuleController.ModuleRunState.Active, module.RunState);
+
+                HouseOfGhosts.Menu.GamePause.Pause(HouseOfGhosts.Menu.PauseSource.Player);
+                HouseOfGhosts.Menu.GamePause.ForceResume();
+                Assert.AreEqual(TutorialModuleController.ModuleRunState.Finished, module.RunState);
+                Assert.IsTrue(module.LastRunFullyCompleted);
+            }
+            finally
+            {
+                HouseOfGhosts.Menu.GamePause.ForceResume();
+                Object.DestroyImmediate(gameObject);
+                Object.DestroyImmediate(definition);
+            }
+        }
+
         static TrainingObjective Watcher(GameObject host, string id)
         {
             var watcher = host.AddComponent<TrainingObjective>();

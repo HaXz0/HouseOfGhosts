@@ -156,7 +156,8 @@ namespace HouseOfGhosts.Training.EditorTools
 
             var module = NewModule(room, "movement", spec);
             Objective(module, "marker-a", TrainingObjective.Kind.ReachZone, o => o.zone = zoneA);
-            Objective(module, "turn", TrainingObjective.Kind.Turn, o => o.threshold = 330f);
+            // Only stick turning counts here ("look" in the reception already covers looking round with head or body).
+            Objective(module, "turn", TrainingObjective.Kind.Turn, o => { o.threshold = 330f; o.turnSource = TrainingObjective.TurnSource.Rig; });
             Objective(module, "comfort", TrainingObjective.Kind.ComfortChanged, o => o.highlightTargets = new[] { comfort });
             Objective(module, "marker-b", TrainingObjective.Kind.ReachZone, o => o.zone = zoneB);
             Objective(module, "marker-c", TrainingObjective.Kind.ReachZone, o => o.zone = zoneC);

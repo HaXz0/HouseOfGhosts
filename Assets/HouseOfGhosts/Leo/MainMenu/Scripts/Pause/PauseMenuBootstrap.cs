@@ -22,7 +22,10 @@ namespace HouseOfGhosts.Menu
         static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (mode == LoadSceneMode.Single)
+            {
                 GamePause.ForceResume();
+                PlayerComfortRig.ReleaseAllLocomotionLocks();
+            }
 
             var catalog = SceneCatalog.Load();
             var entry = catalog != null ? catalog.Find(scene.name) : null;

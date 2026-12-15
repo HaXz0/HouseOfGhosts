@@ -64,6 +64,18 @@ namespace HouseOfGhosts.Training
         [Tooltip("Degrees, metres or seconds depending on the kind.")]
         public float threshold = 1f;
         [Min(1)] public int count = 1;
+        [Tooltip("Turn only. View: where the player looks (head, body or stick all count, so it works seated). " +
+                 "Rig: only turning with the thumbstick counts.")]
+        public TurnSource turnSource = TurnSource.View;
+
+        public enum TurnSource
+        {
+            View,
+            Rig,
+        }
+
+        /// <summary>A yaw change bigger than this in one frame is a tracking jump or recenter, not a turn.</summary>
+        public const float MaxTurnStep = 120f;
 
         [Header("Guidance")]
         [Tooltip("What the highlight marker points at when the player needs help.")]
@@ -80,6 +92,10 @@ namespace HouseOfGhosts.Training
         Vector3 m_StartPosition;
         bool m_StartFlag;
         float m_LastYaw;
+        float m_UnwrappedYaw;
+        float m_MinYaw;
+        float m_MaxYaw;
+        bool m_RebaselineTurn;
         Vector3 m_LastOrigin;
         InteractorHandedness m_FirstHand;
         bool m_WasHeld;
@@ -211,7 +227,9 @@ namespace HouseOfGhosts.Training
                     ComfortSettings.Changed += OnComfortChanged;
                     break;
                 case Kind.Turn:
-                    m_LastYaw = TrainingPlayer.HasPlayer ? TrainingPlayer.Head.transform.eulerAngles.y : 0f;
+                    ResetTurnSampling();
+                    GamePause.Paused += OnTurnPaused;
+                    GamePause.Resumed += OnTurnPaused;
                     break;
                 case Kind.Teleport:
                     m_LastOrigin = TrainingPlayer.Origin != null ? TrainingPlayer.Origin.transform.position : Vector3.zero;
@@ -277,6 +295,8 @@ namespace HouseOfGhosts.Training
             }
             GamePause.Paused -= OnPaused;
             GamePause.Resumed -= OnResumed;
+            GamePause.Paused -= OnTurnPaused;
+            GamePause.Resumed -= OnTurnPaused;
             ComfortSettings.Changed -= OnComfortChanged;
             HolyPistolShotRelay.ShotFired -= OnShot;
             if (m_Pistol != null)
@@ -300,6 +320,9 @@ namespace HouseOfGhosts.Training
         void Update()
         {
             if (!m_Armed)
+                return;
+            // Nothing the player does while the game is paused (or in the pause menu) counts as progress.
+            if (GamePause.IsPaused)
                 return;
             switch (kind)
             {
@@ -335,13 +358,24 @@ namespace HouseOfGhosts.Training
                         Satisfy();
                     break;
                 case Kind.Turn:
-                    if (TrainingPlayer.HasPlayer)
+                    if (TryGetTurnYaw(out var yaw))
                     {
-                        var yaw = TrainingPlayer.Head.transform.eulerAngles.y;
-                        m_Accumulated += Mathf.Abs(Mathf.DeltaAngle(m_LastYaw, yaw));
+                        if (m_RebaselineTurn)
+                        {
+                            m_LastYaw = yaw;
+                            m_RebaselineTurn = false;
+                            break;
+                        }
+                        if (AddTurnSample(ref m_UnwrappedYaw, ref m_MinYaw, ref m_MaxYaw, m_LastYaw, yaw))
+                            m_Accumulated = m_MaxYaw - m_MinYaw;
                         m_LastYaw = yaw;
                         if (m_Accumulated >= threshold)
                             Satisfy();
+                    }
+                    else
+                    {
+                        // Tracking lost: start sampling again from wherever the player is when it comes back.
+                        m_RebaselineTurn = true;
                     }
                     break;
                 case Kind.Teleport:
@@ -404,7 +438,55 @@ namespace HouseOfGhosts.Training
                 Satisfy();
         }
 
-        void OnPaused() => m_StartFlag = true;
+        void OnPaused()
+        {
+            // Only a pause the player asked for counts; taking the headset off pauses the game automatically.
+            if (GamePause.Source == PauseSource.Player)
+                m_StartFlag = true;
+        }
+
+        void OnTurnPaused() => m_RebaselineTurn = true;
+
+        void ResetTurnSampling()
+        {
+            m_UnwrappedYaw = m_MinYaw = m_MaxYaw = 0f;
+            m_Accumulated = 0f;
+            m_RebaselineTurn = !TryGetTurnYaw(out m_LastYaw);
+        }
+
+        bool TryGetTurnYaw(out float yaw)
+        {
+            yaw = 0f;
+            Transform source = null;
+            if (turnSource == TurnSource.Rig)
+                source = TrainingPlayer.Origin != null ? TrainingPlayer.Origin.transform : null;
+            else if (TrainingPlayer.HasPlayer)
+                source = TrainingPlayer.Head.transform;
+            if (source == null || !source.gameObject.activeInHierarchy)
+                return false;
+            // A head looking straight up or down has no meaningful yaw.
+            var forward = Vector3.ProjectOnPlane(source.forward, Vector3.up);
+            if (forward.sqrMagnitude < 0.04f)
+                return false;
+            yaw = Mathf.Atan2(forward.x, forward.z) * Mathf.Rad2Deg;
+            return true;
+        }
+
+        /// <summary>
+        /// Adds one yaw sample to a signed, wrap-safe running angle and widens the covered range. The covered range
+        /// (max - min) only grows by really sweeping round, so looking left and right in a small arc never adds up to a
+        /// full turn the way the old summed absolute angle did. Returns false for a jump (tracking loss, recenter).
+        /// </summary>
+        public static bool AddTurnSample(ref float unwrapped, ref float min, ref float max, float previousYaw, float yaw)
+        {
+            var step = Mathf.DeltaAngle(previousYaw, yaw);
+            if (Mathf.Abs(step) > MaxTurnStep)
+                return false;
+            unwrapped += step;
+            if (unwrapped < min) min = unwrapped;
+            if (unwrapped > max) max = unwrapped;
+            return true;
+        }
 
         void OnResumed()
         {

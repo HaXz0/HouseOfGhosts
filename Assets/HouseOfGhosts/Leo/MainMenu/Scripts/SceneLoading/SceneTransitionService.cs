@@ -6,11 +6,14 @@ using UnityEngine.SceneManagement;
 namespace HouseOfGhosts.Menu
 {
     /// <summary>
-    /// Loads scenes asynchronously behind a fade to black. Only one load can run at a time; invalid scene names never
-    /// start a load (the caller gets an error message and the menu stays usable). Settings are saved before leaving.
-    /// An optional "before fade" step (e.g. the front door opening) can run first; it is skipped if it takes too long,
-    /// so a missing or broken environment object can never block loading.
-    /// Survives scene loads (DontDestroyOnLoad) so it can fade the new scene in.
+    /// Loads scenes asynchronously behind a fade to black. Only one load can run at a time; a second request is
+    /// rejected, and a scene the build cannot load never starts a load (the caller gets a message and the menu stays
+    /// usable). Settings are saved before leaving.
+    /// An optional "before fade" step (e.g. the front door opening) can run first; it is time-limited, so a missing or
+    /// broken environment object can never block loading.
+    /// Unity cannot cancel a scene load once it has started. A slow load therefore keeps the black screen with a
+    /// visible status line until it finishes; it never activates a half-loaded scene and never promises a recovery it
+    /// cannot make. Survives scene loads (DontDestroyOnLoad) so it can fade the new scene in.
     /// </summary>
     [AddComponentMenu("")]
     public sealed class SceneTransitionService : MonoBehaviour
@@ -23,11 +26,12 @@ namespace HouseOfGhosts.Menu
             Arriving,
         }
 
-        const float k_FadeOutTime = 0.75f;
-        const float k_FadeInTime = 0.9f;
+        const float k_FadeOutTime = 0.6f;
+        const float k_FadeInTime = 0.8f;
         const float k_MaxPreTransitionTime = 4f;
-        const float k_SlowLoadWarning = 15f;
-        const float k_LoadGiveUp = 120f;
+        const float k_StatusDelay = 0.6f;
+        const float k_SlowLoadWarning = 12f;
+        const float k_VerySlowLoad = 45f;
 
         static SceneTransitionService s_Instance;
 
@@ -46,6 +50,8 @@ namespace HouseOfGhosts.Menu
         public static event Action<string> BeforeSceneActivation;
         /// <summary>Raised after the new scene faded in.</summary>
         public static event Action<string> TransitionFinished;
+        /// <summary>Raised when a started transition could not load its scene (after the screen faded back in).</summary>
+        public static event Action<string, string> TransitionFailed;
 
         public static SceneTransitionService Instance
         {
@@ -83,31 +89,49 @@ namespace HouseOfGhosts.Menu
             return !string.IsNullOrWhiteSpace(sceneName) && Application.CanStreamedLevelBeLoaded(sceneName);
         }
 
+        /// <summary>Starts a catalog destination. In the Editor a scene that is not in the build yet is opened from its path.</summary>
+        public bool TryLoad(SceneCatalog.Entry entry, Func<IEnumerator> beforeFade, Action<string> onError, string status = "Entering")
+        {
+            if (entry == null)
+            {
+                onError?.Invoke("Nothing to load.");
+                return false;
+            }
+            var editorPath = SceneCatalog.StatusOf(entry) == DestinationStatus.EditorOnly ? entry.scenePath : null;
+            return TryLoad(entry.sceneName, beforeFade, onError, status, editorPath);
+        }
+
         /// <summary>
         /// Starts a transition. Returns false (and calls <paramref name="onError"/>) when the scene cannot be loaded or a
         /// transition is already running. <paramref name="beforeFade"/> is optional and time-limited.
         /// </summary>
-        public bool TryLoad(string sceneName, Func<IEnumerator> beforeFade, Action<string> onError, string status = "ENTERING")
+        public bool TryLoad(string sceneName, Func<IEnumerator> beforeFade, Action<string> onError, string status = "Entering", string editorScenePath = null)
         {
             if (IsBusy)
             {
-                onError?.Invoke("A scene is already loading.");
+                // A duplicate request (double trigger, second hand) is ignored, not reported as a failure.
                 return false;
             }
-            if (!SceneCanLoad(sceneName))
+            var editorOnly = false;
+#if UNITY_EDITOR
+            editorOnly = !SceneCanLoad(sceneName) && !string.IsNullOrEmpty(editorScenePath) && System.IO.File.Exists(editorScenePath);
+#endif
+            if (!SceneCanLoad(sceneName) && !editorOnly)
             {
-                var message = $"'{sceneName}' cannot be loaded. Check that it is enabled in the Build Profiles scene list.";
-                Debug.LogError("SceneTransitionService: " + message, this);
+                var message = $"'{sceneName}' is not included in this version of the game.";
+                Debug.LogError($"SceneTransitionService: '{sceneName}' cannot be loaded. It is not an enabled scene in the Build Profiles scene list.", this);
                 onError?.Invoke(message);
                 return false;
             }
+            if (editorOnly)
+                Debug.LogWarning($"SceneTransitionService: '{sceneName}' is not in the build scene list; opening it from '{editorScenePath}' because this is the Editor. A player build cannot load it.", this);
 
             m_TargetScene = sceneName;
-            StartCoroutine(Transition(sceneName, beforeFade, onError, status));
+            StartCoroutine(Transition(sceneName, editorOnly ? editorScenePath : null, beforeFade, onError, status));
             return true;
         }
 
-        IEnumerator Transition(string sceneName, Func<IEnumerator> beforeFade, Action<string> onError, string status)
+        IEnumerator Transition(string sceneName, string editorScenePath, Func<IEnumerator> beforeFade, Action<string> onError, string status)
         {
             m_State = State.Leaving;
             MenuSettings.SaveNow();
@@ -127,7 +151,12 @@ namespace HouseOfGhosts.Menu
             AsyncOperation operation = null;
             try
             {
-                operation = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
+#if UNITY_EDITOR
+                if (!string.IsNullOrEmpty(editorScenePath))
+                    operation = UnityEditor.SceneManagement.EditorSceneManager.LoadSceneAsyncInPlayMode(editorScenePath, new LoadSceneParameters(LoadSceneMode.Single));
+                else
+#endif
+                    operation = SceneManager.LoadSceneAsync(sceneName, LoadSceneMode.Single);
             }
             catch (Exception exception)
             {
@@ -136,30 +165,33 @@ namespace HouseOfGhosts.Menu
 
             if (operation == null)
             {
-                yield return Recover(onError, $"Could not start loading '{sceneName}'.");
+                yield return Recover(sceneName, onError, "The scene could not be started. Your settings are saved.");
                 yield break;
             }
 
             operation.allowSceneActivation = false;
             var started = Time.realtimeSinceStartup;
-            var warned = false;
+            var stage = 0;
             while (operation.progress < 0.9f)
             {
                 var elapsed = Time.realtimeSinceStartup - started;
-                if (!warned && elapsed > k_SlowLoadWarning)
+                // Feedback stays visible for as long as the load takes. Unity cannot cancel it, so no false "cancel".
+                if (stage < 1 && elapsed > k_StatusDelay)
                 {
-                    warned = true;
-                    m_Fader.SetStatus("STILL LOADING...");
+                    stage = 1;
+                    m_Fader.SetStatus(status);
+                }
+                if (stage < 2 && elapsed > k_SlowLoadWarning)
+                {
+                    stage = 2;
+                    m_Fader.SetStatus("Still loading. This can take a moment the first time.");
                     Debug.LogWarning($"SceneTransitionService: '{sceneName}' has been loading for {elapsed:0} s (progress {operation.progress:P0}).", this);
                 }
-                else if (!warned)
+                if (stage < 3 && elapsed > k_VerySlowLoad)
                 {
-                    m_Fader.SetStatus(elapsed > 0.6f ? status : null);
-                }
-                if (elapsed > k_LoadGiveUp)
-                {
-                    Debug.LogError($"SceneTransitionService: giving up waiting for '{sceneName}' after {elapsed:0} s; activating whatever is loaded.", this);
-                    break;
+                    stage = 3;
+                    m_Fader.SetStatus("Still loading. If nothing changes, take the headset off and restart the game.");
+                    Debug.LogError($"SceneTransitionService: '{sceneName}' is still loading after {elapsed:0} s (progress {operation.progress:P0}).", this);
                 }
                 yield return null;
             }
@@ -218,14 +250,16 @@ namespace HouseOfGhosts.Menu
             Debug.LogWarning("SceneTransitionService: the pre-transition animation took too long and was skipped.", this);
         }
 
-        IEnumerator Recover(Action<string> onError, string message)
+        IEnumerator Recover(string sceneName, Action<string> onError, string message)
         {
-            Debug.LogError("SceneTransitionService: " + message, this);
+            Debug.LogError($"SceneTransitionService: {message} ({sceneName})", this);
             m_Fader.SetStatus(null);
             yield return m_Fader.FadeTo(0f, 0.5f);
             m_State = State.Idle;
             m_TargetScene = null;
+            // The caller restores its own state (menu, door, audio) in onError; it runs exactly once.
             onError?.Invoke(message);
+            TransitionFailed?.Invoke(sceneName, message);
         }
     }
 }

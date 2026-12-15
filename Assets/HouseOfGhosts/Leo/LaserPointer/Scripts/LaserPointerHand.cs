@@ -255,6 +255,17 @@ namespace HouseOfGhosts.Pointer
             m_RayOrigin = origin.position;
             m_RayDirection = origin.forward;
 
+            // Pause menu open (UI-only): the pause menu lets a hand that holds something still use the menu, so show the
+            // pointer on the menu from the real UI raycast even though XRI's curve is inactive while holding.
+            if (uiOnly && showOnUI && (m_Interactor.hasSelection || !m_Curve.isActive) &&
+                m_Interactor.TryGetCurrentUIRaycastResult(out var uiHit) && uiHit.gameObject != null)
+            {
+                m_End = uiHit.worldPosition;
+                m_Normal = uiHit.worldNormal.sqrMagnitude > 0.5f ? uiHit.worldNormal : -m_RayDirection;
+                clickable = IsClickable();
+                return LaserPointerState.OnUI;
+            }
+
             // False while the hand is next to something it can grab or is holding something: XRI then switches the
             // far ray off, so a press would not reach the menu either.
             if (!m_Curve.isActive)

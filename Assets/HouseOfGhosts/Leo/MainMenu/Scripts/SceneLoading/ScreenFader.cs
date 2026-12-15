@@ -48,8 +48,9 @@ namespace HouseOfGhosts.Menu
             MenuBuilder.Place(ring.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), new Vector2(36f, 36f));
             ring.gameObject.AddComponent<MenuSpinner>();
             fader.m_Status = builder.Text(status, "Text", "", 22f, theme.mutedText, theme.BodyFont, TextAlignmentOptions.Center);
-            fader.m_Status.characterSpacing = 6f;
-            MenuBuilder.Place(fader.m_Status.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(600f, 40f));
+            fader.m_Status.characterSpacing = 1f;
+            fader.m_Status.textWrappingMode = TextWrappingModes.Normal;
+            MenuBuilder.Place(fader.m_Status.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -40f), new Vector2(600f, 80f));
             root.SetActive(false);
             return fader;
         }

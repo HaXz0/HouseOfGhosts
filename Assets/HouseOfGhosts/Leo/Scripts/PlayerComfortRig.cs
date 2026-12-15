@@ -13,7 +13,6 @@ using UnityEngine.XR.Interaction.Toolkit.Samples.StarterAssets;
 /// </summary>
 public sealed class PlayerComfortRig
 {
-    readonly Dictionary<LocomotionProvider, bool> m_ProviderStates = new Dictionary<LocomotionProvider, bool>();
     readonly List<LocomotionVignetteProvider> m_VignetteProviders = new List<LocomotionVignetteProvider>();
 
     ControllerInputActionManager[] m_InputManagers;
@@ -105,32 +104,101 @@ public sealed class PlayerComfortRig
         ApplyVignette(settings);
     }
 
-    /// <summary>
-    /// Temporarily disables all locomotion (e.g. while a menu is open or during arm calibration).
-    /// </summary>
-    public void SuppressLocomotion()
+    // One lock shared by every PlayerComfortRig in the scene (pause menu, wrist menu, calibration, main menu).
+    // Each system suppresses under its own owner; locomotion only comes back when the last owner lets go, so closing
+    // calibration inside the pause menu can no longer give the player their stick back while the game is paused.
+    static readonly Dictionary<LocomotionProvider, bool> s_SavedStates = new Dictionary<LocomotionProvider, bool>();
+    static readonly List<object> s_Owners = new List<object>();
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics()
     {
-        if (m_ProviderStates.Count > 0)
-            return;
+        s_SavedStates.Clear();
+        s_Owners.Clear();
+    }
+
+    /// <summary>True while any system holds the locomotion lock.</summary>
+    public static bool LocomotionSuppressed => s_Owners.Count > 0;
+
+    /// <summary>Temporarily disables all locomotion for this rig as owner. Prefer the overload with an explicit owner.</summary>
+    public void SuppressLocomotion() => SuppressLocomotion(this);
+
+    public void RestoreLocomotion() => RestoreLocomotion(this);
+
+    /// <summary>
+    /// Disables all locomotion until <paramref name="owner"/> calls <see cref="RestoreLocomotion(object)"/>.
+    /// Calling it twice with the same owner is harmless.
+    /// </summary>
+    public void SuppressLocomotion(object owner)
+    {
+        if (owner == null)
+            owner = this;
+        PruneOwners();
+        if (!s_Owners.Contains(owner))
+            s_Owners.Add(owner);
 
         foreach (var provider in m_LocomotionProviders)
         {
-            if (provider == null)
+            if (provider == null || s_SavedStates.ContainsKey(provider))
                 continue;
-            m_ProviderStates[provider] = provider.enabled;
+            s_SavedStates[provider] = provider.enabled;
             provider.enabled = false;
         }
     }
 
-    public void RestoreLocomotion()
+    /// <summary>Releases <paramref name="owner"/>'s lock; locomotion returns when no other owner holds it.</summary>
+    public void RestoreLocomotion(object owner)
     {
-        foreach (var providerState in m_ProviderStates)
+        if (owner == null)
+            owner = this;
+        s_Owners.Remove(owner);
+        PruneOwners();
+        if (s_Owners.Count > 0)
+            return;
+
+        foreach (var providerState in s_SavedStates)
         {
             if (providerState.Key != null)
                 providerState.Key.enabled = providerState.Value;
         }
 
-        m_ProviderStates.Clear();
+        s_SavedStates.Clear();
+    }
+
+    /// <summary>Drops every owner and restores locomotion (scene changes, safety net).</summary>
+    public static void ReleaseAllLocomotionLocks()
+    {
+        s_Owners.Clear();
+        foreach (var providerState in s_SavedStates)
+        {
+            if (providerState.Key != null)
+                providerState.Key.enabled = providerState.Value;
+        }
+        s_SavedStates.Clear();
+    }
+
+    static void PruneOwners()
+    {
+        // A destroyed component (scene change) can never release its lock; forget it.
+        for (var i = s_Owners.Count - 1; i >= 0; i--)
+        {
+            if (s_Owners[i] is Object unityObject && unityObject == null)
+                s_Owners.RemoveAt(i);
+        }
+        if (s_Owners.Count == 0)
+        {
+            var stale = false;
+            foreach (var key in s_SavedStates.Keys)
+            {
+                if (key == null)
+                {
+                    stale = true;
+                    break;
+                }
+            }
+            if (stale)
+                s_SavedStates.Clear();
+        }
     }
 
     void ApplyVignette(ComfortSettings settings)

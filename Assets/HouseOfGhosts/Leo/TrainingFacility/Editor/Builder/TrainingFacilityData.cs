@@ -59,7 +59,7 @@ namespace HouseOfGhosts.Training.EditorTools
                         m.objectives = new[]
                         {
                             Step("marker-a", "Reach marker A", "Move to floor marker A.", "Marker A is the gold circle straight ahead of the door.", "Thumbstick forward and release: teleport. Left thumbstick: walk, when smooth movement is on."),
-                            Step("turn", "Turn around", "Turn all the way around on the spot.", "A full turn. Snap turning moves in steps, smooth turning glides.", "Right thumbstick left / right"),
+                            Step("turn", "Turn around", "Use the right thumbstick to turn all the way around.", "Push the right thumbstick left or right until you have gone all the way round. Snap turning moves in steps, smooth turning glides. Turning your body does not count here.", "Right thumbstick left / right"),
                             Step("comfort", "Try a comfort setting", "Change any setting on the comfort terminal.", "The terminal is on the wall with the blue stripe. Try teleport against smooth movement, or switch the vignette.", "Point at the panel and pull the trigger"),
                             Step("marker-b", "Reach marker B", "Go around the pillars to marker B.", "Marker B is in the far corner, behind the pillars.", "Teleport or walk"),
                             Step("marker-c", "Reach marker C", "Finish at marker C.", "Marker C is on the raised platform. Teleport onto it or walk up the ramp.", "Teleport or walk"),

@@ -17,6 +17,14 @@ namespace HouseOfGhosts.Menu
         void OnGameResumed();
     }
 
+    /// <summary>Why the game is paused. Training only credits pauses the player chose.</summary>
+    public enum PauseSource
+    {
+        Player,
+        /// <summary>Headset taken off, app lost focus or was suspended.</summary>
+        Automatic,
+    }
+
     /// <summary>
     /// Central pause state for gameplay scenes.
     /// Pausing: stores and zeroes Time.timeScale (freezes Update/physics/animation/NavMesh/WaitForSeconds on scaled time),
@@ -40,6 +48,9 @@ namespace HouseOfGhosts.Menu
 
         public static bool IsPaused { get; private set; }
 
+        /// <summary>Why the current (or last) pause started.</summary>
+        public static PauseSource Source { get; private set; }
+
         public static event Action Paused;
         public static event Action Resumed;
 
@@ -54,12 +65,15 @@ namespace HouseOfGhosts.Menu
             s_Handlers.Remove(handler);
         }
 
-        public static void Pause()
+        public static void Pause() => Pause(PauseSource.Player);
+
+        public static void Pause(PauseSource source)
         {
             if (IsPaused)
                 return;
 
             IsPaused = true;
+            Source = source;
             s_PreviousTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
             Time.timeScale = 0f;
             AudioListener.pause = true;

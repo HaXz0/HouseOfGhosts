@@ -68,6 +68,14 @@ namespace HouseOfGhosts.Menu
             m_Busy = false;
         }
 
+        /// <summary>Puts the door back in its closed position (a failed load must not leave the house standing open).</summary>
+        public void ResetClosed()
+        {
+            m_Busy = false;
+            if (m_Prepared && m_Hinge != null)
+                m_Hinge.localRotation = m_ClosedRotation;
+        }
+
         /// <summary>Short handle rattle for a supernatural event. Returns false when there is no handle.</summary>
         public bool RattleHandle()
         {

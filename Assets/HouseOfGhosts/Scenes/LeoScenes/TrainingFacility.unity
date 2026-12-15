@@ -29185,6 +29185,7 @@ MonoBehaviour:
   investigation: {fileID: 0}
   threshold: 330
   count: 1
+  turnSource: 1
   highlightTargets: []
 --- !u!4 &728725758
 Transform:

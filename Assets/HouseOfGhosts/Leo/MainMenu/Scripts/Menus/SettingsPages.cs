@@ -17,8 +17,40 @@ namespace HouseOfGhosts.Menu
         public const string AudioId = "audio";
         public const string PlayerId = "player";
         public const string AccessibilityId = "accessibility";
+        public const string InteractionId = "interaction";
+
+        const float k_NavWidth = 340f;
+
+        struct Category
+        {
+            public string id;
+            public string title;
+            public string navTitle;
+            public string description;
+            public MenuIcon icon;
+        }
+
+        static readonly Category[] k_Categories =
+        {
+            new Category { id = ComfortId, title = "Movement & comfort", navTitle = "Movement", description = "Walking, turning, vignette and presets", icon = MenuIcon.Move },
+            new Category { id = PlayerId, title = "Height & calibration", navTitle = "Height", description = "Your height and arm length", icon = MenuIcon.Person },
+            new Category { id = AudioId, title = "Audio", description = "Volume levels", icon = MenuIcon.Speaker },
+            new Category { id = InteractionId, title = "Interaction", description = "Controller vibration", icon = MenuIcon.Hand },
+            new Category { id = AccessibilityId, title = "Accessibility", description = "Flashing, motion, events and text size", icon = MenuIcon.Eye },
+        };
 
         readonly MenuContext m_Context;
+
+        /// <summary>Main menu only: runs the first-time setup again. Null hides the button.</summary>
+        public System.Action RunFirstTimeSetup;
+
+        /// <summary>
+        /// The page "Settings" opens: on a wide menu the first category (the category list sits beside it), on a narrow
+        /// menu the list of categories.
+        /// </summary>
+        public string EntryPageId => m_Wide ? ComfortId : HubId;
+
+        bool m_Wide;
 
         // Comfort
         MenuSegmented m_Preset;
@@ -68,10 +100,12 @@ namespace HouseOfGhosts.Menu
 
         public void Build()
         {
+            m_Wide = m_Context.Builder.Wide;
             BuildHub();
             BuildComfort();
             BuildAudio();
             BuildPlayer();
+            BuildInteraction();
             BuildAccessibility();
             MenuSettings.Changed += OnSettingsChanged;
             ComfortSettings.Changed += OnComfortChangedElsewhere;
@@ -84,35 +118,99 @@ namespace HouseOfGhosts.Menu
             CancelCalibration();
         }
 
-        // ---------- Hub ----------
+        // ---------- Hub & category navigation ----------
 
         void BuildHub()
         {
             var b = m_Context.Builder;
-            var page = b.Page(m_Context.PagesRoot, HubId, "SETTINGS", "Tune the experience to your body and comfort", Back);
+            // Narrow menus: a plain list of categories. Wide menus also register it (Back target for old callers).
+            var page = b.Page(m_Context.PagesRoot, HubId, "Settings", null, Back);
             var column = MenuBuilder.ColumnOf(page);
-            var grid = b.Grid(column, new Vector2(455f, 132f), 2, 278f);
-            Tile(grid, MenuIcon.Move, "MOVEMENT & COMFORT", "Walking, turning, vignette, presets", ComfortId);
-            Tile(grid, MenuIcon.Speaker, "AUDIO", "Master, music, ambience, effects", AudioId);
-            Tile(grid, MenuIcon.Person, "PLAYER & CALIBRATION", "Height and arm length", PlayerId);
-            Tile(grid, MenuIcon.Eye, "ACCESSIBILITY", "Flashing, motion, haptics, text size", AccessibilityId);
-            b.Spacer(column, 22f);
-            var reset = b.Button(column, MenuButtonStyle.Danger, "RESET TO DEFAULTS", "Restores every setting on these pages. Your height is kept.", MenuIcon.Restart, ConfirmReset);
-            reset.Hint = "Restores movement, comfort, audio and accessibility settings. Your height and progress are kept.";
+            column.GetComponent<VerticalLayoutGroup>().spacing = 10f;
+            foreach (var category in k_Categories)
+            {
+                var id = category.id;
+                var row = b.Button(column, MenuButtonStyle.Row, category.title, category.description, MenuIcon.None, () => m_Context.Navigator.Show(id));
+                row.Hint = category.description + ".";
+            }
+            b.Spacer(column, 10f);
+            AddFooterActions(column);
+            if (m_Wide)
+                page.Opened += () => m_Context.Host.StartCoroutine(RedirectToEntry());
             m_Context.Navigator.Register(page);
         }
 
-        void Tile(Transform parent, MenuIcon icon, string label, string description, string pageId)
+        IEnumerator RedirectToEntry()
         {
-            var tile = m_Context.Builder.Button(parent, MenuButtonStyle.Secondary, label, description, icon, () => m_Context.Navigator.Show(pageId));
-            tile.Hint = description;
+            yield return null;
+            if (m_Context.Navigator.Current != null && m_Context.Navigator.Current.Id == HubId)
+                m_Context.Navigator.Show(ComfortId, false);
+        }
+
+        void AddFooterActions(Transform parent)
+        {
+            var b = m_Context.Builder;
+            if (RunFirstTimeSetup != null)
+            {
+                var setup = b.Button(parent, MenuButtonStyle.Secondary, "First-time setup", null, MenuIcon.None, () => RunFirstTimeSetup());
+                setup.Hint = "Choose a comfort preset and calibrate again, as on the first launch.";
+            }
+            var reset = b.Button(parent, MenuButtonStyle.Danger, "Reset settings", null, MenuIcon.None, ConfirmReset);
+            reset.Hint = "Movement, comfort, audio, interaction and accessibility go back to their defaults. Your height and training progress are kept.";
+        }
+
+        /// <summary>
+        /// A settings category page. On wide menus the category list is drawn on the left and the controls on the right;
+        /// switching category replaces the page, so Back always leaves Settings.
+        /// </summary>
+        MenuPage CategoryPage(string id, string title, string subtitle)
+        {
+            var b = m_Context.Builder;
+            var page = b.Page(m_Context.PagesRoot, id, title, subtitle, Back);
+            if (!m_Wide)
+                return page;
+            b.RowWidth = b.ContentWidth - k_NavWidth - 30f - 14f;
+
+            var viewport = (RectTransform)MenuBuilder.ColumnOf(page).parent;
+            viewport.offsetMin = new Vector2(viewport.offsetMin.x + k_NavWidth + 30f, viewport.offsetMin.y);
+
+            var nav = MenuBuilder.Rect("Category List", page.Content);
+            nav.anchorMin = new Vector2(0f, 0f);
+            nav.anchorMax = new Vector2(0f, 1f);
+            nav.pivot = new Vector2(0f, 1f);
+            nav.offsetMin = new Vector2(MenuBuilder.SidePadding + 20f, MenuBuilder.FooterHeight);
+            nav.offsetMax = new Vector2(MenuBuilder.SidePadding + 20f + k_NavWidth, -MenuBuilder.HeaderHeight);
+            var layout = nav.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.spacing = 8f;
+            layout.childControlHeight = true;
+            layout.childControlWidth = true;
+            layout.childForceExpandHeight = false;
+            layout.childForceExpandWidth = true;
+            var line = b.Image(page.Content, "Category Divider", null, b.Theme.Divider);
+            line.rectTransform.anchorMin = new Vector2(0f, 0f);
+            line.rectTransform.anchorMax = new Vector2(0f, 1f);
+            line.rectTransform.offsetMin = new Vector2(MenuBuilder.SidePadding + 20f + k_NavWidth + 14f, MenuBuilder.FooterHeight + 10f);
+            line.rectTransform.offsetMax = new Vector2(MenuBuilder.SidePadding + 20f + k_NavWidth + 16f, -MenuBuilder.HeaderHeight - 10f);
+
+            foreach (var category in k_Categories)
+            {
+                var target = category.id;
+                // Short names in the side list so they stay full size with Large Text; the page title says it in full.
+                var label = string.IsNullOrEmpty(category.navTitle) ? category.title : category.navTitle;
+                var button = b.Button(nav, MenuButtonStyle.Row, label, null, MenuIcon.None, () => m_Context.Navigator.Show(target, false));
+                button.Hint = category.description + ".";
+                button.IsOn = target == id;
+            }
+            b.Spacer(nav, 18f);
+            AddFooterActions(nav);
+            return page;
         }
 
         void ConfirmReset()
         {
-            m_Context.Dialog.Show("RESET SETTINGS?",
-                "Movement, comfort, audio and accessibility go back to their defaults. Your calibrated height and your progress are kept.",
-                "RESET", () =>
+            m_Context.Dialog.Show("Reset settings?",
+                "Movement, comfort, audio, interaction and accessibility go back to their defaults. Your height and your training progress are kept.",
+                "Reset", () =>
                 {
                     var rig = m_Context.Rig;
                     MenuSettings.ResetToDefaults(rig != null ? rig.DefaultMoveSpeed : 2.5f, rig != null ? rig.DefaultSnapAngle : 45f, rig != null ? rig.DefaultTurnSpeed : 60f);
@@ -120,8 +218,8 @@ namespace HouseOfGhosts.Menu
                     AudioVolumeSettings.SetMasterVolume(1f);
                     RefreshAll();
                     if (m_Context.RequestRebuild != null && MenuSettings.LargeText == false && m_Context.Builder.TextScale > 1.01f)
-                        m_Context.RequestRebuild(HubId);
-                }, true, "CANCEL", MenuIcon.Restart);
+                        m_Context.RequestRebuild(m_Context.Navigator.Current != null ? m_Context.Navigator.Current.Id : EntryPageId);
+                }, true, "Cancel", MenuIcon.Restart);
         }
 
         // ---------- Movement & Comfort ----------
@@ -129,25 +227,25 @@ namespace HouseOfGhosts.Menu
         void BuildComfort()
         {
             var b = m_Context.Builder;
-            var page = b.Page(m_Context.PagesRoot, ComfortId, "MOVEMENT & COMFORT", "Changes apply immediately", Back);
+            var page = CategoryPage(ComfortId, "Movement & comfort", "Changes apply straight away");
             var column = MenuBuilder.ColumnOf(page);
             var layout = column.GetComponent<VerticalLayoutGroup>();
             layout.spacing = 8f;
 
-            m_Preset = b.Segmented(column, "PRESET", new[] { "COMFORTABLE", "BALANCED", "EXPERIENCED" }, index =>
+            m_Preset = b.Segmented(column, "Preset", new[] { "Comfortable", "Balanced", "Experienced" }, index =>
             {
                 MenuSettings.ApplyPreset((ComfortPreset)(index + 1));
                 ApplyComfort();
                 RefreshComfort();
-            }, "Comfortable: teleport + snap turn + strong vignette. Balanced: smooth walking + snap turn. Experienced: smooth walking + smooth turning.");
+            }, "Comfortable: teleport, snap turning, strong vignette. Balanced: smooth walking, snap turning. Experienced: smooth walking and turning.");
             m_PresetNote = b.Paragraph(column, "", m_Context.Builder.Theme.captionSize, m_Context.Builder.Theme.mutedText, 26f, TextAlignmentOptions.Right);
 
-            m_Movement = b.Segmented(column, "MOVEMENT", new[] { "TELEPORT", "SMOOTH WALK" }, index =>
+            m_Movement = b.Segmented(column, "Movement", new[] { "Teleport", "Smooth walk" }, index =>
             {
                 MenuSettings.Comfort.SmoothMovement = index == 1;
                 ComfortEdited();
             }, "Teleport: aim with the left stick and release. Smooth walk: push the left stick.");
-            m_MoveSpeed = b.Slider(column, "WALK SPEED", ComfortSettings.MinMoveSpeed, ComfortSettings.MaxMoveSpeed, 2.5f, false,
+            m_MoveSpeed = b.Slider(column, "Walk speed", ComfortSettings.MinMoveSpeed, ComfortSettings.MaxMoveSpeed, 2.5f, false,
                 v => $"{v:0.0} m/s", v =>
                 {
                     if (m_Refreshing) return;
@@ -155,19 +253,19 @@ namespace HouseOfGhosts.Menu
                     ComfortEdited(false);
                 }, "How fast smooth walking moves you. Lower is more comfortable.");
 
-            m_Turning = b.Segmented(column, "TURNING", new[] { "SNAP", "SMOOTH" }, index =>
+            m_Turning = b.Segmented(column, "Turning", new[] { "Snap", "Smooth" }, index =>
             {
                 MenuSettings.Comfort.SmoothTurning = index == 1;
                 ComfortEdited();
             }, "Turn with the right stick. Snap turning is the most comfortable.");
-            m_SnapAngle = b.Slider(column, "SNAP ANGLE", ComfortSettings.MinSnapAngle, ComfortSettings.MaxSnapAngle, 45f, true,
+            m_SnapAngle = b.Slider(column, "Snap angle", ComfortSettings.MinSnapAngle, ComfortSettings.MaxSnapAngle, 45f, true,
                 v => $"{Mathf.Round(v / 5f) * 5f:0}°", v =>
                 {
                     if (m_Refreshing) return;
                     MenuSettings.Comfort.SnapAngle = Mathf.Round(v / 5f) * 5f;
                     ComfortEdited(false);
-                }, "How far one snap turn rotates you.");
-            m_TurnSpeed = b.Slider(column, "TURN SPEED", ComfortSettings.MinTurnSpeed, ComfortSettings.MaxTurnSpeed, 60f, true,
+                }, "How far one snap turn rotates you.", 5f);
+            m_TurnSpeed = b.Slider(column, "Turn speed", ComfortSettings.MinTurnSpeed, ComfortSettings.MaxTurnSpeed, 60f, true,
                 v => $"{v:0}°/s", v =>
                 {
                     if (m_Refreshing) return;
@@ -175,12 +273,12 @@ namespace HouseOfGhosts.Menu
                     ComfortEdited(false);
                 }, "How fast smooth turning rotates you.");
 
-            m_Vignette = b.Toggle(column, "COMFORT VIGNETTE", "Darkens the edges of your view while you move or turn. Reduces motion sickness.", value =>
+            m_Vignette = b.Toggle(column, "Comfort vignette", "Darkens the edges of your view while you move or turn. Reduces motion sickness.", value =>
             {
                 MenuSettings.Comfort.VignetteEnabled = value;
                 ComfortEdited();
             });
-            m_VignetteStrength = b.Slider(column, "VIGNETTE STRENGTH", ComfortSettings.MinVignetteStrength, ComfortSettings.MaxVignetteStrength, 0.55f, false,
+            m_VignetteStrength = b.Slider(column, "Vignette strength", ComfortSettings.MinVignetteStrength, ComfortSettings.MaxVignetteStrength, 0.55f, false,
                 v => $"{Mathf.RoundToInt(v / ComfortSettings.MaxVignetteStrength * 100f)}%", v =>
                 {
                     if (m_Refreshing) return;
@@ -237,7 +335,7 @@ namespace HouseOfGhosts.Menu
                 return;
             var preset = MenuSettings.DetectPreset();
             m_Preset.SetSelected(preset == ComfortPreset.Custom ? -1 : (int)preset - 1);
-            m_PresetNote.text = preset == ComfortPreset.Custom ? "CUSTOM SETTINGS" : "";
+            m_PresetNote.text = preset == ComfortPreset.Custom ? "Your own mix of settings" : "";
         }
 
         static void SetRowVisible(MenuSliderFeedback slider, bool visible)
@@ -262,21 +360,26 @@ namespace HouseOfGhosts.Menu
         void BuildAudio()
         {
             var b = m_Context.Builder;
-            var page = b.Page(m_Context.PagesRoot, AudioId, "AUDIO", "Volume levels", Back);
+            var page = CategoryPage(AudioId, "Audio", "Volume levels");
             var column = MenuBuilder.ColumnOf(page);
-            m_Master = b.Slider(column, "MASTER", 0f, 1f, AudioVolumeSettings.MasterVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.MasterVolume = v; },
+            m_Master = b.Slider(column, "Master", 0f, 1f, AudioVolumeSettings.MasterVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.MasterVolume = v; },
                 "Overall game volume. Every sound in the game follows this.");
-            m_Music = b.Slider(column, "MUSIC", 0f, 1f, MenuSettings.MusicVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.MusicVolume = v; },
-                "Menu music and drones.");
-            m_Ambience = b.Slider(column, "AMBIENCE", 0f, 1f, MenuSettings.AmbienceVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.AmbienceVolume = v; },
-                "Wind, leaves and the porch lamp around the house.");
-            m_Effects = b.Slider(column, "EFFECTS", 0f, 1f, MenuSettings.EffectsVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.EffectsVolume = v; },
-                "Door, creaks, knocks and thunder.");
-            m_Interface = b.Slider(column, "INTERFACE", 0f, 1f, MenuSettings.InterfaceVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.InterfaceVolume = v; },
+            // Only offer a music slider when the game actually has music (the music slot is empty for now).
+            var library = MenuAudio.Instance != null ? MenuAudio.Instance.Library : Resources.Load<MenuAudioLibrary>(MenuAudioLibrary.ResourcePath);
+            if (library != null && library.music != null && library.music.clip != null)
+            {
+                m_Music = b.Slider(column, "Music", 0f, 1f, MenuSettings.MusicVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.MusicVolume = v; },
+                    "Menu music and drones.");
+            }
+            m_Ambience = b.Slider(column, "Ambience", 0f, 1f, MenuSettings.AmbienceVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.AmbienceVolume = v; },
+                "Wind around the house and room tone in the training facility.");
+            m_Effects = b.Slider(column, "Effects", 0f, 1f, MenuSettings.EffectsVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.EffectsVolume = v; },
+                "The front door, creaks and knocks, and the training facility's sounds.");
+            m_Interface = b.Slider(column, "Interface", 0f, 1f, MenuSettings.InterfaceVolume, false, Percent, v => { if (!m_Refreshing) MenuSettings.InterfaceVolume = v; },
                 "Menu clicks and hover sounds.");
             b.Spacer(column, 6f);
-            b.Paragraph(column, "Music, ambience, effects and interface apply to the menus. Gameplay sounds follow the master volume.",
-                b.Theme.captionSize, b.Theme.mutedText, 60f, TextAlignmentOptions.Center);
+            b.Paragraph(column, "Other gameplay sounds follow the master volume.",
+                b.Theme.captionSize, b.Theme.mutedText, 40f, TextAlignmentOptions.Center);
             page.Opened += RefreshAudio;
             m_Context.Navigator.Register(page);
         }
@@ -289,7 +392,7 @@ namespace HouseOfGhosts.Menu
                 return;
             m_Refreshing = true;
             m_Master.SetValueSilently(AudioVolumeSettings.MasterVolume);
-            m_Music.SetValueSilently(MenuSettings.MusicVolume);
+            m_Music?.SetValueSilently(MenuSettings.MusicVolume);
             m_Ambience.SetValueSilently(MenuSettings.AmbienceVolume);
             m_Effects.SetValueSilently(MenuSettings.EffectsVolume);
             m_Interface.SetValueSilently(MenuSettings.InterfaceVolume);
@@ -302,27 +405,27 @@ namespace HouseOfGhosts.Menu
         {
             var b = m_Context.Builder;
             var theme = b.Theme;
-            var page = b.Page(m_Context.PagesRoot, PlayerId, "PLAYER & CALIBRATION", "Your height sets the length of your arms", Back);
+            var page = CategoryPage(PlayerId, "Height & calibration", "Your height sets the length of your arms");
             var column = MenuBuilder.ColumnOf(page);
             column.GetComponent<VerticalLayoutGroup>().spacing = 10f;
 
-            m_HeightReadout = b.Paragraph(column, "-- cm", 62f, theme.antiqueGold, 72f, TextAlignmentOptions.Center);
+            m_HeightReadout = b.Paragraph(column, "-- cm", 56f, theme.antiqueGold, 84f, TextAlignmentOptions.Center);
             m_HeightReadout.font = theme.DisplayFont;
-            m_Height = b.Slider(column, "HEIGHT", ArmsVRController.MinimumHeight * 100f, ArmsVRController.MaximumHeight * 100f, ArmsVRController.DefaultHeight * 100f, true,
+            m_Height = b.Slider(column, "Height", ArmsVRController.MinimumHeight * 100f, ArmsVRController.MaximumHeight * 100f, ArmsVRController.DefaultHeight * 100f, true,
                 v => $"{v:0} cm", v =>
                 {
                     if (m_Refreshing || !m_Context.ArmsAvailable) return;
                     m_Context.Arms.SetPlayerHeight(v / 100f);
                     RefreshHeightReadout();
                     MenuSettings.ComfortChanged(); // schedules the save that also flushes the height keys
-                }, "Your standing height (not your eye height). Adjust it if your arms feel too long or too short.");
+                }, "Your standing height (not your eye height). Adjust it if your arms feel too long or too short.", 1f);
 
-            var info = b.InfoPanel(column, MenuIcon.Person, "AUTOMATIC CALIBRATION", CalibrationIntro, 162f, out m_CalibrationText);
+            var info = b.InfoPanel(column, MenuIcon.None, "Automatic calibration (standing)", CalibrationIntro, 150f, out m_CalibrationText);
             m_ProgressRoot = MenuBuilder.Rect("Progress", info).gameObject;
             var progressRect = (RectTransform)m_ProgressRoot.transform;
             progressRect.anchorMin = new Vector2(0f, 0f);
             progressRect.anchorMax = new Vector2(1f, 0f);
-            progressRect.offsetMin = new Vector2(92f, 12f);
+            progressRect.offsetMin = new Vector2(26f, 12f);
             progressRect.offsetMax = new Vector2(-20f, 20f);
             var track = b.Image(progressRect, "Track", null, theme.Track);
             MenuBuilder.Stretch(track.rectTransform, 0f);
@@ -334,14 +437,14 @@ namespace HouseOfGhosts.Menu
             m_ProgressRoot.SetActive(false);
 
             var buttons = b.ButtonRow(column, MenuBuilder.RowHeight);
-            m_CalibrateButton = b.Button(buttons, MenuButtonStyle.Secondary, "CALIBRATE", null, MenuIcon.Check, StartCalibration);
+            m_CalibrateButton = b.Button(buttons, MenuButtonStyle.Secondary, "Calibrate", null, MenuIcon.None, StartCalibration);
             m_CalibrateButton.Hint = "Stand up straight and look ahead. Measures your height in about 4 seconds.";
-            m_ResetHeightButton = b.Button(buttons, MenuButtonStyle.Secondary, "RESET", null, MenuIcon.Restart, ResetHeight);
+            m_ResetHeightButton = b.Button(buttons, MenuButtonStyle.Secondary, "Default", null, MenuIcon.None, ResetHeight);
             m_ResetHeightButton.Hint = "Back to the default height (175 cm) and default wrist pose.";
-            m_CancelButton = b.Button(buttons, MenuButtonStyle.Secondary, "CANCEL", null, MenuIcon.Back, CancelCalibration);
+            m_CancelButton = b.Button(buttons, MenuButtonStyle.Secondary, "Cancel", null, MenuIcon.None, CancelCalibration);
             m_CancelButton.Hint = "Stop the measurement. Your previous height is kept.";
 
-            b.Paragraph(column, "Playing seated? Skip the automatic calibration and set your real standing height with the slider.",
+            b.Paragraph(column, "Playing seated? Skip the measurement and set your real standing height with the slider or the - and + buttons.",
                 theme.captionSize, theme.mutedText, 54f, TextAlignmentOptions.Center);
 
             page.Opened += RefreshPlayer;
@@ -349,7 +452,7 @@ namespace HouseOfGhosts.Menu
             m_Context.Navigator.Register(page);
         }
 
-        const string CalibrationIntro = "Stand up straight and look straight ahead, then press CALIBRATE. Hold still for a moment while your height is measured.";
+        const string CalibrationIntro = "Stand up straight, look straight ahead and press Calibrate. Hold still for about four seconds.";
 
         void RefreshPlayer()
         {
@@ -377,7 +480,7 @@ namespace HouseOfGhosts.Menu
         {
             var available = m_Context.ArmsAvailable;
             m_CalibrateButton.SetInteractable(available && !IsCalibrating);
-            m_CalibrateButton.SetText(IsCalibrating ? "MEASURING" : "CALIBRATE");
+            m_CalibrateButton.SetText(IsCalibrating ? "Measuring…" : "Calibrate");
             m_ResetHeightButton.SetInteractable(available && !IsCalibrating);
             m_CancelButton.SetInteractable(IsCalibrating);
         }
@@ -388,7 +491,7 @@ namespace HouseOfGhosts.Menu
                 return;
             m_HeightBeforeCalibration = m_Context.Arms.PlayerHeight;
             // No artificial movement while the player stands still for the measurement.
-            m_Context.Rig?.SuppressLocomotion();
+            m_Context.Rig?.SuppressLocomotion(this);
             m_Calibration = m_Context.Host.StartCoroutine(RunCalibration());
             m_Height.Slider.interactable = false;
             RefreshCalibrationButtons();
@@ -412,7 +515,7 @@ namespace HouseOfGhosts.Menu
         void FinishCalibration(string message)
         {
             m_Calibration = null;
-            m_Context.Rig?.RestoreLocomotion();
+            m_Context.Rig?.RestoreLocomotion(this);
             var success = message != null && message.StartsWith("CALIBRATION COMPLETE");
             if (!success && message != null && message.StartsWith("CALIBRATION FAILED"))
                 MenuFeedback.Sound(MenuSound.Error);
@@ -432,7 +535,7 @@ namespace HouseOfGhosts.Menu
             m_Calibration = null;
             if (m_Context.ArmsAvailable && !Mathf.Approximately(m_Context.Arms.PlayerHeight, m_HeightBeforeCalibration))
                 m_Context.Arms.SetPlayerHeight(m_HeightBeforeCalibration);
-            m_Context.Rig?.RestoreLocomotion();
+            m_Context.Rig?.RestoreLocomotion(this);
             if (m_CalibrationText != null)
             {
                 SetCalibrationStatus("Calibration cancelled. Your previous height is kept.", ArmCalibration.NoProgress);
@@ -477,22 +580,34 @@ namespace HouseOfGhosts.Menu
 
         // ---------- Accessibility ----------
 
-        void BuildAccessibility()
+        void BuildInteraction()
         {
             var b = m_Context.Builder;
-            var page = b.Page(m_Context.PagesRoot, AccessibilityId, "ACCESSIBILITY", "Make the experience gentler or easier to read", Back);
+            var page = CategoryPage(InteractionId, "Interaction", "How the controllers respond");
             var column = MenuBuilder.ColumnOf(page);
             column.GetComponent<VerticalLayoutGroup>().spacing = 8f;
-            m_ReduceFlashing = b.Toggle(column, "REDUCE FLASHING", "Stops the porch light flickering and dipping in the menu.", v => MenuSettings.ReduceFlashing = v);
-            m_ReduceMotion = b.Toggle(column, "REDUCE MENU MOTION", "Turns off menu fades, slides, button scaling and the door-opening animation.", v => MenuSettings.ReduceMotion = v);
-            m_Supernatural = b.Toggle(column, "MENU SUPERNATURAL EVENTS", "Rare knocks, creaks and light dips around the house while you are in the menu.", v => MenuSettings.SupernaturalEvents = v);
-            m_Haptics = b.Toggle(column, "MENU HAPTICS", "Small controller vibrations when you point at or press menu controls.", v => MenuSettings.HapticsEnabled = v);
-            m_HapticStrength = b.Slider(column, "HAPTIC STRENGTH", 0.1f, 1f, MenuSettings.HapticStrength, false, Percent, v =>
+            m_Haptics = b.Toggle(column, "Menu vibration", "A small controller vibration when you point at or press a menu control.", v => MenuSettings.HapticsEnabled = v);
+            m_HapticStrength = b.Slider(column, "Vibration strength", 0.1f, 1f, MenuSettings.HapticStrength, false, Percent, v =>
             {
                 if (m_Refreshing) return;
                 MenuSettings.HapticStrength = v;
             }, "How strong menu vibrations are.");
-            m_LargeText = b.Toggle(column, "LARGE TEXT", "Makes all menu text larger. The menu is rebuilt when you change this.", v =>
+            b.Paragraph(column, "Point with either controller and pull the trigger to select. Holding something? The menu still works with that hand while the game is paused.",
+                b.Theme.captionSize, b.Theme.mutedText, 70f, TextAlignmentOptions.TopLeft);
+            page.Opened += RefreshAccessibility;
+            m_Context.Navigator.Register(page);
+        }
+
+        void BuildAccessibility()
+        {
+            var b = m_Context.Builder;
+            var page = CategoryPage(AccessibilityId, "Accessibility", "Gentler and easier to read");
+            var column = MenuBuilder.ColumnOf(page);
+            column.GetComponent<VerticalLayoutGroup>().spacing = 8f;
+            m_ReduceFlashing = b.Toggle(column, "Reduce flashing", "Stops the porch light flickering and dipping.", v => MenuSettings.ReduceFlashing = v);
+            m_ReduceMotion = b.Toggle(column, "Reduce menu motion", "Turns off menu fades and slides, the title reveal and the door-opening animation.", v => MenuSettings.ReduceMotion = v);
+            m_Supernatural = b.Toggle(column, "Menu ghost events", "Rare knocks, creaks and light dips around the house while you are at the entrance. Never sudden scares.", v => MenuSettings.SupernaturalEvents = v);
+            m_LargeText = b.Toggle(column, "Large text", "All menu text 22% larger. Pages get longer instead of squeezing the text.", v =>
             {
                 MenuSettings.LargeText = v;
                 m_Context.RequestRebuild?.Invoke(AccessibilityId);

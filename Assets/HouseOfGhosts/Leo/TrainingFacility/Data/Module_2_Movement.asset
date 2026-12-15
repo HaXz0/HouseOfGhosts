@@ -27,8 +27,10 @@ MonoBehaviour:
       when smooth movement is on.'
   - id: turn
     title: Turn around
-    instruction: Turn all the way around on the spot.
-    hint: A full turn. Snap turning moves in steps, smooth turning glides.
+    instruction: Use the right thumbstick to turn all the way around.
+    hint: Push the right thumbstick left or right until you have gone all the way
+      round. Snap turning moves in steps, smooth turning glides. Turning your body
+      does not count here.
     inputHint: Right thumbstick left / right
   - id: comfort
     title: Try a comfort setting

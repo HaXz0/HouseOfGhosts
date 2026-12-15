@@ -77,14 +77,25 @@ namespace HouseOfGhosts.Training
             m_Hint = b.Paragraph(column, string.Empty, theme.bodySize * 1.1f, theme.antiqueGold, 150f);
             m_Hint.richText = true;
 
-            m_Start = b.Button(column, MenuButtonStyle.Primary, "START EXERCISE", "Guided steps for this room", MenuIcon.Play, () => module.StartModule());
+            m_Start = b.Button(column, MenuButtonStyle.Primary, "START EXERCISE", "Guided steps for this room", MenuIcon.Play, OnStartPressed);
             var row = b.ButtonRow(column, MenuBuilder.RowHeight);
             m_ShowMe = b.Button(row, MenuButtonStyle.Secondary, "SHOW ME", null, MenuIcon.Eye, module.ShowHelpNow);
             m_ShowMe.Hint = "Shows the extra hint and marks what to use.";
             m_SkipStep = b.Button(row, MenuButtonStyle.Secondary, "SKIP STEP", null, MenuIcon.Play, module.SkipObjective);
-            row = b.ButtonRow(column, MenuBuilder.RowHeight);
-            b.Button(row, MenuButtonStyle.Secondary, "RESET ROOM", null, MenuIcon.Restart, module.ResetModule).Hint = "Puts this room's objects back.";
-            m_SkipModule = b.Button(row, MenuButtonStyle.Secondary, "SKIP MODULE", null, MenuIcon.Exit, module.SkipModule);
+            // Room reset and skipping the whole module are the rare, bigger steps: smaller and quieter than the step buttons.
+            row = b.ButtonRow(column, MenuBuilder.RowHeight * 0.8f);
+            b.Button(row, MenuButtonStyle.Segment, "RESET ROOM", null, MenuIcon.None, module.ResetModule).Hint = "Puts this room's objects back.";
+            m_SkipModule = b.Button(row, MenuButtonStyle.Segment, "SKIP MODULE", null, MenuIcon.None, module.SkipModule);
+        }
+
+        void OnStartPressed()
+        {
+            // While a run is active this button restarts from the first step; otherwise it continues a module the
+            // player left half-way (saved steps) or starts a new run.
+            if (module.RunState == TutorialModuleController.ModuleRunState.Active)
+                module.StartModule(false);
+            else
+                module.StartModule();
         }
 
         void Refresh()
@@ -138,7 +149,9 @@ namespace HouseOfGhosts.Training
                 m_Hint.text = string.Empty;
             }
 
-            m_Start.SetText(active ? "RESTART EXERCISE" : record == TrainingModuleState.Completed ? "REPEAT EXERCISE" : "START EXERCISE");
+            var canContinue = !active && record == TrainingModuleState.InProgress &&
+                              TrainingProgressService.GetFinishedSteps(definition.moduleId).Length > 0;
+            m_Start.SetText(active ? "RESTART EXERCISE" : record == TrainingModuleState.Completed ? "REPEAT EXERCISE" : canContinue ? "CONTINUE EXERCISE" : "START EXERCISE");
             m_ShowMe.SetInteractable(active);
             m_SkipStep.SetInteractable(active);
             m_SkipModule.SetInteractable(active || record == TrainingModuleState.NotStarted || record == TrainingModuleState.InProgress);

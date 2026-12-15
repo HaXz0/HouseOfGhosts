@@ -125,8 +125,9 @@ namespace HouseOfGhosts.Pointer
         void LateUpdate()
         {
             var now = Time.unscaledTime;
-            // Controllers that are added to the rig later get their pointer too.
-            if (m_Hands.Count == 0 && now >= m_NextRigScan)
+            // Controllers that are added to the rig later (reconnected, replaced) get their pointer too. This used to
+            // rescan only when there were no hands at all, so a second controller that appeared later never got one.
+            if (now >= m_NextRigScan)
                 ScanRig();
 
             if (m_Hands.Count == 0)
@@ -146,7 +147,8 @@ namespace HouseOfGhosts.Pointer
             var eye = head != null ? head.transform.position : transform.position;
 
             var hasRules = m_Rules != null && m_Rules.isActiveAndEnabled;
-            var uiOnly = hasRules && m_Rules.UiOnly;
+            // The pause menu owns the controllers while it is open: menu pointer only, never a beam to world objects.
+            var uiOnly = (hasRules && m_Rules.UiOnly) || HouseOfGhosts.Menu.PauseInputScope.UiOnly;
             var showOnUI = !hasRules || m_Rules.ShowOnUI;
             var showOnInteractable = !hasRules || m_Rules.ShowOnInteractable;
 

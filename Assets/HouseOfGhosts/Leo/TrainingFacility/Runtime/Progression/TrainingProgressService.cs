@@ -33,9 +33,37 @@ namespace HouseOfGhosts.Training
 
         const string k_ModulePrefix = "Module.";
         const string k_CertifiedSeen = "CertifiedSeen";
+        const string k_StepsPrefix = "Steps.";
 
         public static event Action<string, TrainingModuleState> ModuleChanged;
         public static event Action Certified;
+        /// <summary>The whole record was cleared (Reset training record): hide the certificate, stop every run.</summary>
+        public static event Action RecordReset;
+
+        /// <summary>
+        /// Ids of the steps the player finished in a module that is still in progress, so a module picks up where the
+        /// player left off. Ids, not positions: a step that was removed or renamed in a later build is simply ignored.
+        /// </summary>
+        public static string[] GetFinishedSteps(string moduleId)
+        {
+            if (string.IsNullOrEmpty(moduleId))
+                return Array.Empty<string>();
+            var saved = TrainingPrefs.GetString(k_StepsPrefix + moduleId);
+            return string.IsNullOrEmpty(saved) ? Array.Empty<string>() : saved.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        public static void SetFinishedSteps(string moduleId, IList<string> stepIds)
+        {
+            if (string.IsNullOrEmpty(moduleId))
+                return;
+            if (stepIds == null || stepIds.Count == 0)
+                TrainingPrefs.Delete(k_StepsPrefix + moduleId);
+            else
+                TrainingPrefs.SetString(k_StepsPrefix + moduleId, string.Join("|", stepIds));
+            TrainingPrefs.Save();
+        }
+
+        public static void ClearFinishedSteps(string moduleId) => SetFinishedSteps(moduleId, null);
 
         public static TrainingModuleState Get(string moduleId)
         {
@@ -104,10 +132,13 @@ namespace HouseOfGhosts.Training
             foreach (var id in ModuleIds)
             {
                 TrainingPrefs.Delete(k_ModulePrefix + id);
-                ModuleChanged?.Invoke(id, TrainingModuleState.NotStarted);
+                TrainingPrefs.Delete(k_StepsPrefix + id);
             }
             TrainingPrefs.Delete(k_CertifiedSeen);
             TrainingPrefs.Save();
+            RecordReset?.Invoke();
+            foreach (var id in ModuleIds)
+                ModuleChanged?.Invoke(id, TrainingModuleState.NotStarted);
         }
 
         public static string Label(TrainingModuleState state)

@@ -93,6 +93,10 @@ namespace HouseOfGhosts.Menu
         public static bool SupernaturalEvents { get { EnsureLoaded(); return s_SupernaturalEvents; } set => SetBool(ref s_SupernaturalEvents, value, SettingsArea.Accessibility); }
         public static bool LargeText { get { EnsureLoaded(); return s_LargeText; } set => SetBool(ref s_LargeText, value, SettingsArea.Accessibility); }
 
+        /// <summary>Text size multiplier for every menu: Large Text makes all text 22% bigger (layouts reflow, they do not shrink it back).</summary>
+        public const float LargeTextScale = 1.22f;
+        public static float TextScale => LargeText ? LargeTextScale : 1f;
+
         public static bool OnboardingCompleted
         {
             get => PlayerPrefs.GetInt(k_OnboardingKey, 0) == 1;
@@ -156,8 +160,8 @@ namespace HouseOfGhosts.Menu
             Comfort.VignetteEnabled = vignette;
             Comfort.VignetteStrength = strength;
             ComfortChanged();
-            if (reduceMotion)
-                ReduceMotion = true;
+            // Presets only change movement and comfort. Accessibility choices (such as Reduce Menu Motion) are the
+            // player's own and are never switched on or off by picking a preset.
         }
 
         public static void GetPresetValues(ComfortPreset preset, out bool smoothMove, out bool smoothTurn, out bool vignette, out float vignetteStrength, out bool reduceMotion)

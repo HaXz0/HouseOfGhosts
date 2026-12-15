@@ -38,6 +38,7 @@ namespace HouseOfGhosts.Training
             Build();
             TrainingProgressService.ModuleChanged += OnProgress;
             TrainingProgressService.Certified += OnCertified;
+            TrainingProgressService.RecordReset += OnRecordReset;
             TrainingFacilityManager.ModeChanged += Refresh;
             Refresh();
             // Shown once after the last module; afterwards the record line keeps saying "certified".
@@ -49,7 +50,15 @@ namespace HouseOfGhosts.Training
         {
             TrainingProgressService.ModuleChanged -= OnProgress;
             TrainingProgressService.Certified -= OnCertified;
+            TrainingProgressService.RecordReset -= OnRecordReset;
             TrainingFacilityManager.ModeChanged -= Refresh;
+        }
+
+        void OnRecordReset()
+        {
+            if (m_Certificate != null)
+                m_Certificate.SetActive(false);
+            Refresh();
         }
 
         void OnProgress(string id, TrainingModuleState state) => Refresh();

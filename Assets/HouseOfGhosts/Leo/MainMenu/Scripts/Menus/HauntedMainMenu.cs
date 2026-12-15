@@ -7,12 +7,13 @@ using UnityEngine.UI;
 namespace HouseOfGhosts.Menu
 {
     /// <summary>
-    /// The House of Ghosts main menu on the front door. Builds the whole menu at runtime with the shared
-    /// <see cref="MenuBuilder"/> (so main and pause menu look identical), uses the scene's existing XR rig and
-    /// EventSystem (it never creates a second XR Origin, EventSystem or interaction manager) and talks to the house only
-    /// through <see cref="MenuEnvironmentBinding"/>.
-    /// Pages: first-launch welcome, main, investigation selection, settings (4 categories), How to Play, credits.
-    /// Add this component plus a binding to the MainMenu scene (already done in MainMenu.unity).
+    /// The House of Ghosts main menu on the sign in front of the house. Builds the whole menu at runtime with the shared
+    /// <see cref="MenuBuilder"/> (so main and pause menu look alike), uses the scene's existing XR rig and EventSystem
+    /// (it never creates a second XR Origin, EventSystem or interaction manager) and talks to the house only through
+    /// <see cref="MenuEnvironmentBinding"/>.
+    /// Where the buttons lead comes from the scene catalog (<see cref="SceneCatalog"/>): "Enter the house" for the real
+    /// investigation(s), "Training", and (editor / development builds only) a marked page of developer test scenes.
+    /// Pages: first-time setup, main, investigation choice (only with several), settings, controls, credits.
     /// </summary>
     [DisallowMultipleComponent]
     [ExecuteAlways]
@@ -21,17 +22,20 @@ namespace HouseOfGhosts.Menu
         const string k_MainId = "main";
         const string k_ScenesId = "investigations";
         const string k_WelcomeId = "welcome";
+        const string k_PlaytestId = "playtests";
 
         [SerializeField] MenuEnvironmentBinding environment;
         [Tooltip("Tunneling vignette prefab placed on the camera for the comfort vignette (same as the old door menu).")]
         [SerializeField] GameObject vignettePrefab;
-        [Tooltip("Label of the primary action. The team may prefer PLAY.")]
-        [SerializeField] string primaryActionLabel = "ENTER THE HOUSE";
+        [Tooltip("Label of the investigation action.")]
+        [SerializeField] string primaryActionLabel = "Enter the house";
         [SerializeField] string primaryActionDescription = "Begin your investigation";
         [Tooltip("Show the welcome page the first time the game starts.")]
         [SerializeField] bool firstLaunchWelcome = true;
         [Tooltip("Design size of the menu canvas in canvas units.")]
-        [SerializeField] Vector2 designSize = new Vector2(1100f, 900f);
+        [SerializeField] Vector2 designSize = new Vector2(1300f, 880f);
+        [Tooltip("Draw the menu's own dark panel and brass frame. Off when the menu sits on the entrance sign, which has its own brass edge.")]
+        [SerializeField] bool framedPanel;
 
         MenuContext m_Context;
         SettingsPages m_Settings;
@@ -44,6 +48,8 @@ namespace HouseOfGhosts.Menu
         TMP_Text m_Overline;
         bool m_Loading;
         bool m_Started;
+        bool m_TitleRevealed;
+        Coroutine m_DoorRoutine;
 
         public MenuNavigator Navigator => m_Context != null ? m_Context.Navigator : null;
         public bool IsLoading => m_Loading;
@@ -61,6 +67,8 @@ namespace HouseOfGhosts.Menu
             MenuSettings.BindComfort(comfort);
             rig.CreateVignette(vignettePrefab, camera != null ? camera.transform : null, comfort);
             rig.Apply(comfort);
+            // The player stands still at the entrance: the sign is placed for this spot and nothing here needs walking.
+            rig.SuppressLocomotion(this);
 
             m_Context = new MenuContext { Host = this, Rig = rig, Arms = arms, InGame = false, RequestRebuild = Rebuild };
             SetUpEnvironment();
@@ -99,7 +107,7 @@ namespace HouseOfGhosts.Menu
             if (!Application.isPlaying)
                 return;
             m_Settings?.Dispose();
-            m_Context?.Rig?.RestoreLocomotion();
+            m_Context?.Rig?.RestoreLocomotion(this);
             if (m_Started && MenuSettings.HasPendingSave)
                 MenuSettings.SaveNow();
         }
@@ -148,7 +156,9 @@ namespace HouseOfGhosts.Menu
                 m_Context = new MenuContext { Host = this, InGame = false, RequestRebuild = _ => { } };
                 var navigator = BuildShell("Haunted Main Menu (Scene view preview)");
                 m_Preview = m_Canvas.gameObject;
+                m_Settings = new SettingsPages(m_Context);
                 BuildMainPage();
+                m_Settings = null;
                 var page = navigator.Get(k_MainId);
                 if (page != null)
                 {
@@ -223,10 +233,11 @@ namespace HouseOfGhosts.Menu
             var root = (RectTransform)m_Canvas.transform;
             m_Context.Dialog = MenuDialog.Create(m_Context.Builder, root, navigator);
 
+            m_Settings = new SettingsPages(m_Context) { RunFirstTimeSetup = () => m_Context.Navigator.Show(k_WelcomeId) };
             BuildMainPage();
             BuildWelcomePage();
             BuildScenePage();
-            m_Settings = new SettingsPages(m_Context);
+            BuildPlaytestPage();
             m_Settings.Build();
             InfoPages.BuildHowToPlay(m_Context, BackToMain);
             InfoPages.BuildCredits(m_Context, BackToMain);
@@ -241,18 +252,18 @@ namespace HouseOfGhosts.Menu
         MenuNavigator BuildShell(string canvasName)
         {
             var theme = MenuTheme.Current;
-            var builder = new MenuBuilder(theme, MenuSettings.LargeText ? 1.12f : 1f);
+            var builder = new MenuBuilder(theme, MenuSettings.TextScale);
             var anchor = environment != null && environment.menuAnchor != null ? environment.menuAnchor : null;
-            var worldWidth = environment != null ? environment.menuWorldWidth : 2.4f;
+            var worldWidth = environment != null ? environment.menuWorldWidth : 1.55f;
             var camera = Camera.main;
 
             m_Canvas = builder.CreateWorldCanvas(canvasName, anchor != null ? anchor : transform, designSize, worldWidth, camera, 10);
             if (anchor == null)
-                PlaceInFrontOfPlayer(m_Canvas.transform, camera, 2.5f);
+                PlaceInFrontOfPlayer(m_Canvas.transform, camera, 1.9f);
             m_CanvasGroup = m_Canvas.gameObject.AddComponent<CanvasGroup>();
             var root = (RectTransform)m_Canvas.transform;
 
-            var panel = builder.Panel(root, "Panel", designSize);
+            var panel = builder.Panel(root, "Panel", designSize, framedPanel || anchor == null);
             MenuBuilder.Stretch(panel, 0f);
             var pages = MenuBuilder.Rect("Pages", panel);
             MenuBuilder.Stretch(pages, 0f);
@@ -264,31 +275,66 @@ namespace HouseOfGhosts.Menu
             m_Context.PagesRoot = pages;
 
             var footer = builder.Text(panel, "Footer Hint", "", theme.captionSize, theme.mutedText, theme.BodyFont, TextAlignmentOptions.Center);
-            MenuBuilder.Place(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 46f), new Vector2(designSize.x - 200f, 40f));
+            footer.textWrappingMode = TextWrappingModes.Normal;
+            MenuBuilder.Place(footer.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 46f), new Vector2(designSize.x - 360f, 60f));
             m_Context.Footer = footer;
-            m_Context.SetDefaultFooter("Point with a controller and pull the trigger to select.");
-            var version = builder.Text(panel, "Build Info", Debug.isDebugBuild ? InfoPages.BuildInfo : "", theme.captionSize * 0.8f, MenuTheme.WithAlpha(theme.mutedText, 0.6f), theme.BodyFont, TextAlignmentOptions.BottomRight);
-            MenuBuilder.Place(version.rectTransform, new Vector2(1f, 0f), new Vector2(-190f, 26f), new Vector2(320f, 26f));
+            m_Context.SetDefaultFooter("Point with either controller and pull the trigger to select.");
+            if (SceneCatalog.DeveloperBuild && Debug.isDebugBuild && !Application.isEditor)
+            {
+                var version = builder.Text(panel, "Build Info", InfoPages.BuildInfo, theme.captionSize * 0.8f, MenuTheme.WithAlpha(theme.mutedText, 0.6f), theme.BodyFont, TextAlignmentOptions.BottomRight);
+                MenuBuilder.Place(version.rectTransform, new Vector2(1f, 0f), new Vector2(-190f, 26f), new Vector2(320f, 26f));
+            }
             return navigator;
         }
 
-        /// <summary>Rebuilds every page (used by Large Text) and reopens <paramref name="pageId"/>.</summary>
+        /// <summary>Rebuilds every page (Large Text) and comes back to the same page with the same Back history.</summary>
         void Rebuild(string pageId)
         {
             if (m_Loading)
                 return;
+            var path = m_Context.Navigator != null ? m_Context.Navigator.CurrentPath() : null;
             m_Settings?.Dispose();
             if (m_Canvas != null)
                 Destroy(m_Canvas.gameObject);
+            m_TitleRevealed = true;
             BuildMenu(k_MainId);
-            if (pageId != k_MainId)
+            if (path == null || !m_Context.Navigator.ShowPath(path))
             {
-                // Keep Back working after the rebuild.
                 m_Context.Navigator.ShowRoot(k_MainId);
-                m_Context.Navigator.Show(SettingsPages.HubId);
-                if (pageId != SettingsPages.HubId)
+                if (pageId != k_MainId)
                     m_Context.Navigator.Show(pageId);
             }
+        }
+
+        // ---------- Main page & route ----------
+
+        /// <summary>What the main page offers, worked out from the scene catalog.</summary>
+        struct Route
+        {
+            public List<SceneCatalog.Entry> investigations;
+            public List<SceneCatalog.Entry> readyInvestigations;
+            public SceneCatalog.Entry training;
+            public bool trainingReady;
+            public List<SceneCatalog.Entry> playtests;
+        }
+
+        static Route ReadRoute()
+        {
+            var catalog = SceneCatalog.Load();
+            var route = new Route
+            {
+                investigations = catalog != null ? catalog.Investigations() : new List<SceneCatalog.Entry>(),
+                readyInvestigations = new List<SceneCatalog.Entry>(),
+                training = catalog != null ? catalog.TrainingEntry() : null,
+                playtests = catalog != null ? catalog.Playtests() : new List<SceneCatalog.Entry>(),
+            };
+            foreach (var entry in route.investigations)
+            {
+                if (SceneCatalog.CanStart(entry))
+                    route.readyInvestigations.Add(entry);
+            }
+            route.trainingReady = route.training != null && SceneCatalog.CanStart(route.training);
+            return route;
         }
 
         void BuildMainPage()
@@ -297,24 +343,22 @@ namespace HouseOfGhosts.Menu
             var theme = b.Theme;
             var page = b.Page(m_Context.PagesRoot, k_MainId, null, null, null);
             var body = page.Content;
+            var width = designSize.x;
 
-            var glow = b.Image(body, "Title Glow", MenuIcons.Glow, MenuTheme.WithAlpha(theme.antiqueGold, 0.1f));
-            MenuBuilder.Place(glow.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -130f), new Vector2(900f, 260f));
-            m_Overline = b.Text(body, "Overline", "KAMER VOL SPOKEN", theme.overlineSize, theme.antiqueGold, theme.DisplayFont, TextAlignmentOptions.Center);
-            m_Overline.characterSpacing = 22f;
-            MenuBuilder.Place(m_Overline.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -78f), new Vector2(900f, 40f));
-            m_Title = b.Text(body, "Title", "HOUSE OF GHOSTS", theme.titleSize, theme.ivory, theme.DisplayFont, TextAlignmentOptions.Center);
-            m_Title.characterSpacing = 8f;
-            MenuBuilder.Place(m_Title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -146f), new Vector2(960f, 96f));
-            var divider = b.Divider(body, 560f);
-            MenuBuilder.Place(divider, new Vector2(0.5f, 1f), new Vector2(0f, -212f), new Vector2(560f, 14f));
+            m_Title = b.Text(body, "Title", "House of Ghosts", theme.titleSize * 1.1f, theme.ivory, theme.DisplayFont, TextAlignmentOptions.Center);
+            m_Title.characterSpacing = 3f;
+            MenuBuilder.Place(m_Title.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -112f), new Vector2(width - 200f, b.Scaled(110f)));
+            m_Overline = b.Text(body, "Subtitle", "Kamer vol spoken", theme.overlineSize, MenuTheme.WithAlpha(theme.antiqueGold, 0.85f), theme.DisplayFont, TextAlignmentOptions.Center);
+            m_Overline.characterSpacing = 8f;
+            MenuBuilder.Place(m_Overline.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -112f - b.Scaled(72f)), new Vector2(width - 200f, b.Scaled(40f)));
 
             var column = MenuBuilder.Rect("Actions", body);
             column.anchorMin = new Vector2(0.5f, 0f);
             column.anchorMax = new Vector2(0.5f, 1f);
             column.pivot = new Vector2(0.5f, 1f);
-            column.sizeDelta = new Vector2(660f, -330f);
-            column.anchoredPosition = new Vector2(0f, -250f);
+            var top = 112f + b.Scaled(130f);
+            column.sizeDelta = new Vector2(620f, -(top + MenuBuilder.FooterHeight));
+            column.anchoredPosition = new Vector2(0f, -top);
             var layout = column.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.spacing = 12f;
             layout.childControlHeight = true;
@@ -322,17 +366,93 @@ namespace HouseOfGhosts.Menu
             layout.childForceExpandHeight = false;
             layout.childForceExpandWidth = true;
 
-            var enter = b.Button(column, MenuButtonStyle.Primary, primaryActionLabel, primaryActionDescription, MenuIcon.Door, () => m_Context.Navigator.Show(k_ScenesId));
-            enter.Hovered += _ => m_Atmosphere?.SetFocus(true);
-            enter.Unhovered += _ => m_Atmosphere?.SetFocus(false);
-            b.Spacer(column, 4f);
-            b.Button(column, MenuButtonStyle.Row, "SETTINGS", "Customize your experience", MenuIcon.Gear, () => m_Context.Navigator.Show(SettingsPages.HubId));
-            b.Button(column, MenuButtonStyle.Row, "HOW TO PLAY", "Learn the controls", MenuIcon.Question, () => m_Context.Navigator.Show(InfoPages.HowToPlayId));
-            b.Button(column, MenuButtonStyle.Row, "CREDITS", "Meet the development team", MenuIcon.Quill, () => m_Context.Navigator.Show(InfoPages.CreditsId));
-            b.Button(column, MenuButtonStyle.Row, "QUIT", "Leave the house", MenuIcon.Exit, ConfirmQuit);
+            var route = ReadRoute();
+            var houseReady = route.readyInvestigations.Count > 0;
+            var anythingToPlay = houseReady || route.trainingReady;
 
-            page.Opened += () => StartCoroutine(RevealTitle());
+            // 1. The main action: the house when an investigation is ready, otherwise Training.
+            if (houseReady)
+            {
+                var enter = b.Button(column, MenuButtonStyle.Primary, primaryActionLabel, null, MenuIcon.None, EnterHouse);
+                enter.Hint = route.readyInvestigations.Count == 1 ? primaryActionDescription + "." : "Choose which investigation to begin.";
+                enter.Hovered += _ => m_Atmosphere?.SetFocus(true);
+                enter.Unhovered += _ => m_Atmosphere?.SetFocus(false);
+            }
+            if (route.training != null)
+            {
+                var style = !houseReady && route.trainingReady ? MenuButtonStyle.Primary : MenuButtonStyle.Row;
+                var training = b.Button(column, style, "Training", route.trainingReady ? null : SceneCatalog.Reason(route.training), MenuIcon.None,
+                    () => StartDestination(route.training));
+                training.SetInteractable(route.trainingReady);
+                training.Hint = route.trainingReady
+                    ? "Learn the controls and the ghost-hunting equipment, one short exercise at a time."
+                    : SceneCatalog.Reason(route.training) + "." + DeveloperNote(route.training);
+            }
+            // The house exists in the catalog but cannot start: say so beside the action, never hide it silently.
+            if (!houseReady && route.investigations.Count > 0)
+            {
+                var reason = SceneCatalog.Reason(route.investigations[0]);
+                var enter = b.Button(column, MenuButtonStyle.Row, primaryActionLabel, reason, MenuIcon.None, null);
+                enter.SetInteractable(false);
+                enter.Hint = reason + "." + DeveloperNote(route.investigations[0]);
+            }
+            if (!anythingToPlay)
+            {
+                b.Paragraph(column, "There is nothing to play in this version yet. You can still adjust your settings.",
+                    theme.bodySize, theme.mutedText, 70f, TextAlignmentOptions.Center);
+            }
+
+            b.Spacer(column, 4f);
+            b.Button(column, MenuButtonStyle.Row, "Settings", null, MenuIcon.None, () => m_Context.Navigator.Show(m_Settings.EntryPageId))
+                .Hint = "Movement, comfort, height, audio and accessibility.";
+            b.Button(column, MenuButtonStyle.Row, "Quit", null, MenuIcon.None, ConfirmQuit).Hint = "Close the game.";
+
+            // Quiet secondary links along the bottom of the sign.
+            var links = MenuBuilder.Rect("Secondary Links", body);
+            MenuBuilder.Place(links, new Vector2(0.5f, 0f), new Vector2(0f, MenuBuilder.FooterHeight + b.Scaled(44f)), new Vector2(Mathf.Min(designSize.x - 160f, b.Scaled(route.playtests.Count > 0 ? 900f : 560f)), b.Scaled(60f)));
+            var row = links.gameObject.AddComponent<HorizontalLayoutGroup>();
+            row.spacing = 16f;
+            row.childControlWidth = true;
+            row.childControlHeight = true;
+            row.childForceExpandWidth = true;
+            row.childForceExpandHeight = true;
+            b.Button(links, MenuButtonStyle.Segment, "Controls", null, MenuIcon.None, () => m_Context.Navigator.Show(InfoPages.HowToPlayId)).Hint = "What every controller button does.";
+            b.Button(links, MenuButtonStyle.Segment, "Credits", null, MenuIcon.None, () => m_Context.Navigator.Show(InfoPages.CreditsId)).Hint = "The people who made the game.";
+            if (route.playtests.Count > 0)
+                b.Button(links, MenuButtonStyle.Segment, "Developer scenes", null, MenuIcon.None, () => m_Context.Navigator.Show(k_PlaytestId)).Hint = "Test scenes for the team. Only in the editor and development builds.";
+
+            page.Opened += () =>
+            {
+                // The title reveal plays once per arrival, not every time you come back from Settings.
+                if (!m_TitleRevealed && Application.isPlaying)
+                {
+                    m_TitleRevealed = true;
+                    StartCoroutine(RevealTitle());
+                }
+            };
             m_Context.Navigator.Register(page);
+        }
+
+        /// <summary>Editor and development builds only: the exact fix for the team. Never shown to players.</summary>
+        static string DeveloperNote(SceneCatalog.Entry entry)
+        {
+            if (!SceneCatalog.DeveloperBuild || entry == null)
+                return "";
+            var status = SceneCatalog.StatusOf(entry);
+            if (status == DestinationStatus.NotInBuild)
+                return $"  (Team: the build owner must enable {entry.scenePath} in the Build Profiles scene list.)";
+            if (status == DestinationStatus.Disabled)
+                return "  (Team: switched off in the scene catalog.)";
+            return "";
+        }
+
+        void EnterHouse()
+        {
+            var route = ReadRoute();
+            if (route.readyInvestigations.Count == 1)
+                StartDestination(route.readyInvestigations[0]);
+            else if (route.readyInvestigations.Count > 1)
+                m_Context.Navigator.Show(k_ScenesId);
         }
 
         IEnumerator RevealTitle()
@@ -346,34 +466,38 @@ namespace HouseOfGhosts.Menu
                 elapsed += Time.unscaledDeltaTime;
                 var t = Mathf.SmoothStep(0f, 1f, elapsed / duration);
                 m_Title.alpha = Mathf.Lerp(0.15f, 1f, t);
-                m_Title.characterSpacing = Mathf.Lerp(16f, 8f, t);
                 m_Overline.alpha = Mathf.Lerp(0f, 1f, Mathf.Clamp01(t * 1.6f));
                 yield return null;
             }
             if (m_Title != null)
             {
                 m_Title.alpha = 1f;
-                m_Title.characterSpacing = 8f;
                 m_Overline.alpha = 1f;
             }
         }
+
+        // ---------- First-time setup ----------
 
         void BuildWelcomePage()
         {
             var b = m_Context.Builder;
             var theme = b.Theme;
-            var page = b.Page(m_Context.PagesRoot, k_WelcomeId, "WELCOME", "A few seconds to get comfortable", null);
+            var page = b.Page(m_Context.PagesRoot, k_WelcomeId, "Welcome", "Choose how you want to move. You can change this any time in Settings.", null);
             var column = MenuBuilder.ColumnOf(page);
-            column.GetComponent<VerticalLayoutGroup>().spacing = 10f;
-            b.InfoPanel(column, MenuIcon.Play, "1   POINT AND PULL", "Point a controller at a button and pull the trigger to select it.", 104f, out _);
-            b.InfoPanel(column, MenuIcon.Move, "2   CHOOSE YOUR COMFORT", "New to VR? Pick COMFORTABLE. You can change this any time in Settings.", 104f, out _);
-            var presets = b.ButtonRow(column, MenuBuilder.RowHeight);
-            var comfortable = b.Button(presets, MenuButtonStyle.Segment, "COMFORTABLE", null, MenuIcon.None, () => ChoosePreset(ComfortPreset.Comfortable));
-            comfortable.Hint = "Teleport, snap turning and a strong comfort vignette.";
-            var balanced = b.Button(presets, MenuButtonStyle.Segment, "BALANCED", null, MenuIcon.None, () => ChoosePreset(ComfortPreset.Balanced));
-            balanced.Hint = "Smooth walking with snap turning.";
-            var experienced = b.Button(presets, MenuButtonStyle.Segment, "EXPERIENCED", null, MenuIcon.None, () => ChoosePreset(ComfortPreset.Experienced));
-            experienced.Hint = "Smooth walking and smooth turning, light vignette.";
+            column.GetComponent<VerticalLayoutGroup>().spacing = 14f;
+
+            b.InfoPanel(column, MenuIcon.Hand, "Point and pull the trigger",
+                "Point either controller at a choice. When it lights up, pull the trigger with your index finger.", 112f, b.ContentWidth, out _);
+
+            var presets = b.ButtonRow(column, 150f, 16f);
+            var comfortable = b.Button(presets, MenuButtonStyle.Card, "Comfortable", "Teleport and turn in steps. Best if VR is new to you.", MenuIcon.None, () => ChoosePreset(ComfortPreset.Comfortable));
+            var balanced = b.Button(presets, MenuButtonStyle.Card, "Balanced", "Walk smoothly, turn in steps.", MenuIcon.None, () => ChoosePreset(ComfortPreset.Balanced));
+            var experienced = b.Button(presets, MenuButtonStyle.Card, "Experienced", "Walk and turn smoothly. For players used to VR.", MenuIcon.None, () => ChoosePreset(ComfortPreset.Experienced));
+            foreach (var card in new[] { comfortable, balanced, experienced })
+            {
+                if (card.Description != null)
+                    card.Description.textWrappingMode = TextWrappingModes.Normal;
+            }
             var presetButtons = new[] { comfortable, balanced, experienced };
             page.Opened += () =>
             {
@@ -382,11 +506,12 @@ namespace HouseOfGhosts.Menu
                     presetButtons[i].IsOn = (int)current - 1 == i;
             };
             m_PresetButtons = presetButtons;
-            b.InfoPanel(column, MenuIcon.Person, "3   CALIBRATE (OPTIONAL)", "Standing? Calibrate so your arms match your body. Seated players can set their height by hand.", 104f, out _);
-            var actions = b.ButtonRow(column, MenuBuilder.RowHeight);
-            b.Button(actions, MenuButtonStyle.Secondary, "CALIBRATE", null, MenuIcon.Person, () => { CompleteOnboarding(false); m_Context.Navigator.Show(SettingsPages.PlayerId); });
-            b.Button(actions, MenuButtonStyle.Secondary, "SKIP", null, MenuIcon.Back, () => CompleteOnboarding(true)).Hint = "Go straight to the main menu. You can find everything in Settings.";
-            b.Button(actions, MenuButtonStyle.Primary, "CONTINUE", null, MenuIcon.Check, () => CompleteOnboarding(true));
+
+            var actions = b.ButtonRow(column, MenuBuilder.RowHeight, 16f);
+            var calibrate = b.Button(actions, MenuButtonStyle.Secondary, "Set my height (optional)", null, MenuIcon.None, () => m_Context.Navigator.Show(SettingsPages.PlayerId));
+            calibrate.Hint = "Measure your height so your arms match your body. Back brings you here.";
+            var next = b.Button(actions, MenuButtonStyle.Primary, "Continue", null, MenuIcon.None, CompleteOnboarding);
+            next.Hint = "Go to the main menu. Your choices are saved.";
             m_Context.Navigator.Register(page);
         }
 
@@ -403,34 +528,44 @@ namespace HouseOfGhosts.Menu
             }
         }
 
-        void CompleteOnboarding(bool goToMain)
+        /// <summary>Only Continue marks the setup as done, so a setup interrupted by taking the headset off comes back next time.</summary>
+        void CompleteOnboarding()
         {
             MenuSettings.OnboardingCompleted = true;
-            if (goToMain)
-                m_Context.Navigator.ShowRoot(k_MainId);
-            else
-            {
-                // Back from calibration returns to the main menu, not to the welcome page.
-                m_Context.Navigator.ShowRoot(k_MainId);
-            }
+            MenuSettings.SaveNow();
+            m_Context.Navigator.ShowRoot(k_MainId);
         }
 
-        // ---------- Investigation selection ----------
+        // ---------- Investigation choice (only when there are several) ----------
 
         void BuildScenePage()
         {
             var b = m_Context.Builder;
             var theme = b.Theme;
-            var page = b.Page(m_Context.PagesRoot, k_ScenesId, "CHOOSE AN INVESTIGATION", "Where will you begin?", BackToMain);
+            var page = b.Page(m_Context.PagesRoot, k_ScenesId, "Choose an investigation", null, BackToMain);
             var column = MenuBuilder.ColumnOf(page);
-            var catalog = SceneCatalog.Load();
-            var entries = catalog != null ? catalog.VisibleEntries() : new List<SceneCatalog.Entry>();
-            if (entries.Count == 0)
-            {
-                b.Paragraph(column, "No investigations are configured yet.\nAdd scenes to Resources/HouseOfGhostsMenu/SceneCatalog.", theme.bodySize, theme.mutedText, 120f, TextAlignmentOptions.Center);
-            }
-            foreach (var entry in entries)
+            var route = ReadRoute();
+            foreach (var entry in route.investigations)
                 BuildSceneCard(column, entry);
+            m_Context.Navigator.Register(page);
+        }
+
+        void BuildPlaytestPage()
+        {
+            var b = m_Context.Builder;
+            var theme = b.Theme;
+            var page = b.Page(m_Context.PagesRoot, k_PlaytestId, "Developer scenes", "Only in the editor and development builds. Not part of the game.", BackToMain);
+            var column = MenuBuilder.ColumnOf(page);
+            column.GetComponent<VerticalLayoutGroup>().spacing = 10f;
+            var route = ReadRoute();
+            foreach (var entry in route.playtests)
+            {
+                var ready = SceneCatalog.CanStart(entry);
+                var detail = ready ? entry.note : SceneCatalog.Reason(entry);
+                var button = b.Button(column, MenuButtonStyle.Row, entry.Title, string.IsNullOrWhiteSpace(detail) ? null : detail, MenuIcon.None, () => StartDestination(entry));
+                button.SetInteractable(ready);
+                button.Hint = (ready ? entry.description : SceneCatalog.Reason(entry) + ".") + DeveloperNote(entry);
+            }
             m_Context.Navigator.Register(page);
         }
 
@@ -438,52 +573,31 @@ namespace HouseOfGhosts.Menu
         {
             var b = m_Context.Builder;
             var theme = b.Theme;
-            var canLoad = entry.available && SceneTransitionService.SceneCanLoad(entry.sceneName);
-            var title = string.IsNullOrWhiteSpace(entry.displayName) ? entry.sceneName : entry.displayName;
-            var card = b.Button(parent, MenuButtonStyle.Card, title.ToUpperInvariant(), entry.description, MenuIcon.None, () => ConfirmScene(entry));
-            card.Hint = canLoad ? entry.note : "This investigation is not available in this build.";
+            var canLoad = SceneCatalog.CanStart(entry);
+            var card = b.Button(parent, MenuButtonStyle.Card, entry.Title, canLoad ? entry.description : SceneCatalog.Reason(entry), MenuIcon.None, () => StartDestination(entry));
+            card.Hint = canLoad ? entry.description : SceneCatalog.Reason(entry) + "." + DeveloperNote(entry);
             card.SetInteractable(canLoad);
-            var root = (RectTransform)card.transform;
-
-            // Thumbnail (or a neutral placeholder: never a fake screenshot).
-            var thumbFrame = b.Image(root, "Thumbnail", MenuIcons.RoundedRect, MenuTheme.WithAlpha(theme.midnight, 0.9f), true);
-            MenuBuilder.Place(thumbFrame.rectTransform, new Vector2(0f, 0.5f), new Vector2(110f, 0f), new Vector2(180f, 118f));
-            if (entry.thumbnail != null)
-            {
-                var image = b.Image(thumbFrame.rectTransform, "Image", entry.thumbnail, Color.white);
-                MenuBuilder.Stretch(image.rectTransform, 4f);
-                image.preserveAspect = true;
-            }
-            else
-            {
-                var placeholder = b.Image(thumbFrame.rectTransform, "Placeholder Icon", MenuIcons.Get(MenuIcon.Door), MenuTheme.WithAlpha(theme.antiqueGold, 0.45f));
-                MenuBuilder.Place(placeholder.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(46f, 46f));
-                var noPreview = b.Text(thumbFrame.rectTransform, "No Preview", "NO PREVIEW", theme.captionSize * 0.75f, theme.mutedText, theme.BodyFont, TextAlignmentOptions.Center);
-                noPreview.characterSpacing = 4f;
-                MenuBuilder.Place(noPreview.rectTransform, new Vector2(0.5f, 0f), new Vector2(0f, 18f), new Vector2(170f, 24f));
-            }
-
-            // Move the card text to the right of the thumbnail.
-            ShiftLeft(card.Label, 224f);
-            ShiftLeft(card.Description, 224f);
             if (card.Description != null)
                 card.Description.textWrappingMode = TextWrappingModes.Normal;
+            var root = (RectTransform)card.transform;
 
-            var badgeText = entry.developmentOnly ? "DEV" : !string.IsNullOrWhiteSpace(entry.difficulty) ? entry.difficulty.ToUpperInvariant() : null;
-            if (badgeText != null)
+            // A real thumbnail when there is one; otherwise just the text (no placeholder box).
+            if (entry.thumbnail != null)
             {
-                var badge = b.Image(root, "Badge", MenuIcons.RoundedOutline, MenuTheme.WithAlpha(entry.developmentOnly ? theme.mutedText : theme.antiqueGold, 0.9f), true);
-                MenuBuilder.Place(badge.rectTransform, new Vector2(1f, 1f), new Vector2(-70f, -30f), new Vector2(100f, 34f));
-                var text = b.Text(badge.rectTransform, "Text", badgeText, theme.captionSize * 0.8f, entry.developmentOnly ? theme.mutedText : theme.antiqueGold, theme.BodyFont, TextAlignmentOptions.Center);
-                text.fontStyle = FontStyles.Bold;
-                MenuBuilder.Stretch(text.rectTransform, 2f);
-                if (card.Label != null)
-                    card.Label.rectTransform.offsetMax = new Vector2(-130f, card.Label.rectTransform.offsetMax.y);
+                var frame = b.Image(root, "Thumbnail", MenuIcons.RoundedRect, MenuTheme.WithAlpha(theme.midnight, 0.9f), true);
+                MenuBuilder.Place(frame.rectTransform, new Vector2(0f, 0.5f), new Vector2(110f, 0f), new Vector2(180f, 118f));
+                var image = b.Image(frame.rectTransform, "Image", entry.thumbnail, Color.white);
+                MenuBuilder.Stretch(image.rectTransform, 4f);
+                image.preserveAspect = true;
+                ShiftLeft(card.Label, 224f);
+                ShiftLeft(card.Description, 224f);
             }
-            if (!canLoad)
+            if (!string.IsNullOrWhiteSpace(entry.difficulty))
             {
-                var locked = b.Image(root, "Unavailable", MenuIcons.Get(MenuIcon.Lock), theme.mutedText);
-                MenuBuilder.Place(locked.rectTransform, new Vector2(1f, 0f), new Vector2(-46f, 40f), new Vector2(34f, 34f));
+                var badge = b.Text(root, "Difficulty", entry.difficulty, theme.captionSize, theme.antiqueGold, theme.BodyFont, TextAlignmentOptions.TopRight);
+                MenuBuilder.Place(badge.rectTransform, new Vector2(1f, 1f), new Vector2(-110f, -30f), new Vector2(180f, 34f));
+                if (card.Label != null)
+                    card.Label.rectTransform.offsetMax = new Vector2(-210f, card.Label.rectTransform.offsetMax.y);
             }
         }
 
@@ -495,18 +609,22 @@ namespace HouseOfGhosts.Menu
             rect.offsetMin = new Vector2(left, rect.offsetMin.y);
         }
 
-        void ConfirmScene(SceneCatalog.Entry entry)
-        {
-            if (m_Loading)
-                return;
-            var title = string.IsNullOrWhiteSpace(entry.displayName) ? entry.sceneName : entry.displayName;
-            m_Context.Dialog.Show(title.ToUpperInvariant(), "The door is unlocked. Step inside when you are ready.", "ENTER", () => LoadScene(entry.sceneName), false, "NOT YET", MenuIcon.Door);
-        }
+        // ---------- Leaving for a scene ----------
 
-        void LoadScene(string sceneName)
+        /// <summary>
+        /// One press, one result: starts the transition straight away (no "are you sure" for entering), ignores a
+        /// second press while it runs, and puts everything back (menu, door, sound, events) if loading fails.
+        /// </summary>
+        void StartDestination(SceneCatalog.Entry entry)
         {
-            if (m_Loading)
+            if (m_Loading || entry == null || SceneTransitionService.Busy)
                 return;
+            if (!SceneCatalog.CanStart(entry))
+            {
+                MenuFeedback.Sound(MenuSound.Error);
+                m_Context.Dialog.Show("Not available", SceneCatalog.Reason(entry) + ".", "OK", null, false, null, MenuIcon.Warning);
+                return;
+            }
             m_Settings?.CancelCalibration();
             var service = SceneTransitionService.Instance;
             m_Loading = true;
@@ -514,26 +632,42 @@ namespace HouseOfGhosts.Menu
             if (m_Events != null)
                 m_Events.Suspended = true;
 
-            var started = service.TryLoad(sceneName, MenuExitSequence, error =>
-            {
-                // Loading could not start (or failed): give the player a usable menu and a clear message.
-                m_Loading = false;
-                if (m_CanvasGroup != null)
-                    m_CanvasGroup.alpha = 1f;
-                m_Context.Navigator.Locked = false;
-                if (m_Events != null)
-                    m_Events.Suspended = false;
-                MenuFeedback.Sound(MenuSound.Error);
-                m_Context.Dialog.Show("THE DOOR WILL NOT OPEN", error, "OK", null, false, null, MenuIcon.Warning);
-            });
-            if (!started)
-                m_Loading = false;
+            var status = SceneCatalog.PurposeOf(entry) == ScenePurpose.Training ? "Entering training" : "Entering";
+            var started = service != null && service.TryLoad(entry, MenuExitSequence, OnLoadFailed, status);
+            if (!started && !SceneTransitionService.Busy)
+                OnLoadFailed($"'{entry.Title}' could not be started.");
         }
 
-        // Runs before the fade: menu fades away, unlock sound, the door swings open (if the house has a bound door).
+        void OnLoadFailed(string error)
+        {
+            // Loading could not start or failed: give the player a usable menu and a clear message.
+            m_Loading = false;
+            if (m_DoorRoutine != null)
+            {
+                StopCoroutine(m_DoorRoutine);
+                m_DoorRoutine = null;
+            }
+            m_Door?.ResetClosed();
+            if (m_CanvasGroup != null)
+                m_CanvasGroup.alpha = 1f;
+            m_Context.Navigator.Locked = false;
+            if (m_Events != null)
+                m_Events.Suspended = false;
+            var audio = MenuAudio.Instance;
+            if (audio != null)
+            {
+                audio.StartMenuLoops(1f);
+                audio.RestoreEmitters(1f);
+            }
+            MenuFeedback.Sound(MenuSound.Error);
+            m_Context.Dialog.Show("The door will not open", error, "OK", null, false, null, MenuIcon.Warning);
+        }
+
+        // Runs before the fade: the sign fades, unlock sound, the door swings open (if the house has a bound door).
+        // The player is never moved; the view fades to black while the door is still opening.
         IEnumerator MenuExitSequence()
         {
-            var fadeTime = MenuSettings.ReduceMotion ? 0.05f : 0.45f;
+            var fadeTime = MenuSettings.ReduceMotion ? 0.05f : 0.35f;
             var elapsed = 0f;
             while (elapsed < fadeTime && m_CanvasGroup != null)
             {
@@ -549,12 +683,12 @@ namespace HouseOfGhosts.Menu
                 var opening = m_Door.OpenForTransition(!MenuSettings.ReduceMotion);
                 // Let the door start swinging; the fade to black overlaps the rest of the swing.
                 var swingTime = 0f;
-                while (opening.MoveNext() && swingTime < 1.1f)
+                while (opening.MoveNext() && swingTime < 1.0f)
                 {
                     swingTime += Time.unscaledDeltaTime;
                     yield return null;
                 }
-                StartCoroutine(Finish(opening));
+                m_DoorRoutine = StartCoroutine(Finish(opening));
             }
         }
 
@@ -581,7 +715,7 @@ namespace HouseOfGhosts.Menu
 
         void ConfirmQuit()
         {
-            m_Context.Dialog.Show("LEAVE THE HOUSE?", "The game will close. Your settings are saved.", "QUIT", Quit, true, "STAY", MenuIcon.Exit);
+            m_Context.Dialog.Show("Quit the game?", "Your settings are saved.", "Quit", Quit, true, "Stay", MenuIcon.Exit);
         }
 
         void Quit()
@@ -603,7 +737,7 @@ namespace HouseOfGhosts.Menu
             if (forward.sqrMagnitude < 0.01f)
                 forward = Vector3.forward;
             forward.Normalize();
-            target.position = camera.transform.position + forward * distance;
+            target.position = camera.transform.position + forward * distance + Vector3.up * -0.4f;
             target.rotation = Quaternion.LookRotation(forward, Vector3.up);
         }
     }

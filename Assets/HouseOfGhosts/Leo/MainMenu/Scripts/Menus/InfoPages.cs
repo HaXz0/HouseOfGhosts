@@ -21,25 +21,40 @@ namespace HouseOfGhosts.Menu
         // BeltSlot, PlayerTestSceneComfortSettings and HolyPistolReloadController). Update when bindings change.
         static readonly ControlInfo[] k_Controls =
         {
-            new ControlInfo { icon = MenuIcon.Play, title = "MENUS", body = "Point a controller at a button and pull the trigger." },
-            new ControlInfo { icon = MenuIcon.Move, title = "MOVE", body = "Teleport: left stick forward, aim, release. Smooth walk: left stick." },
-            new ControlInfo { icon = MenuIcon.Turn, title = "TURN", body = "Right stick left or right. Snap or smooth turning in Settings." },
-            new ControlInfo { icon = MenuIcon.Hand, title = "GRAB", body = "Reach for an object and hold grip. Let go of grip to drop it." },
-            new ControlInfo { icon = MenuIcon.Flashlight, title = "FLASHLIGHT", body = "While holding it: trigger switches it on or off, A / X toggles UV light." },
-            new ControlInfo { icon = MenuIcon.Belt, title = "BELT", body = "Let go of the flashlight at your left hip to put it on your belt." },
-            new ControlInfo { icon = MenuIcon.Wrist, title = "WRIST MENU", body = "Turn your left wrist towards you and look at it for quick comfort settings." },
-            new ControlInfo { icon = MenuIcon.Pause, title = "PAUSE", body = "Press the menu button on the left controller during an investigation." },
+            new ControlInfo { icon = MenuIcon.Play, title = "Menus", body = "Point either controller at a button and pull the trigger." },
+            new ControlInfo { icon = MenuIcon.Move, title = "Move", body = "Teleport: left stick forward, aim, release. Smooth walk: left stick." },
+            new ControlInfo { icon = MenuIcon.Turn, title = "Turn", body = "Right stick left or right. Snap or smooth turning in Settings." },
+            new ControlInfo { icon = MenuIcon.Hand, title = "Grab", body = "Reach for an object and hold grip. Let go of grip to drop it." },
+            new ControlInfo { icon = MenuIcon.Flashlight, title = "Flashlight", body = "While holding it: trigger switches it on or off, A / X toggles UV light." },
+            new ControlInfo { icon = MenuIcon.Belt, title = "Belt", body = "Let go of the flashlight at your left hip to put it on your belt." },
+            new ControlInfo { icon = MenuIcon.Wrist, title = "Wrist card", body = "Turn your left wrist towards you and look at it: status and quick access to Settings." },
+            new ControlInfo { icon = MenuIcon.Pause, title = "Pause", body = "Left controller menu button. Press again to resume; hold it to bring the menu in front of you." },
         };
 
         public static MenuPage BuildHowToPlay(MenuContext context, UnityEngine.Events.UnityAction onBack)
         {
             var b = context.Builder;
-            var page = b.Page(context.PagesRoot, HowToPlayId, "HOW TO PLAY", "Meta Quest controls", onBack);
+            var page = b.Page(context.PagesRoot, HowToPlayId, "Controls", "Meta Quest controllers", onBack);
             var column = MenuBuilder.ColumnOf(page);
-            var grid = b.Grid(column, new Vector2(462f, 116f), 2, 4 * 116f + 3 * 12f, 12f);
+            // Two columns where the menu is wide, one column otherwise; the cell height grows with Large Text and the
+            // page scrolls when it gets longer than the panel.
+            var columns = b.Wide ? 2 : 1;
+            var cellWidth = (b.ContentWidth - 14f - 14f * (columns - 1)) / columns;
+            var cellHeight = b.Scaled(140f);
+            var rows = Mathf.CeilToInt(k_Controls.Length / (float)columns);
+            var grid = b.Grid(column, new Vector2(cellWidth, cellHeight), columns, rows * cellHeight + (rows - 1) * 12f, 12f);
             foreach (var control in k_Controls)
-                b.InfoPanel(grid, control.icon, control.title, control.body, 116f, out _);
-            b.Paragraph(column, "Holy pistol (ghost scenes): trigger fires, B / Y ejects the magazine.", b.Theme.captionSize, b.Theme.mutedText, 40f, TextAlignmentOptions.Center);
+            {
+                var panel = b.InfoPanel(grid, control.icon, control.title, control.body, 140f, cellWidth, out _);
+                var element = panel.GetComponent<LayoutElement>();
+                if (element != null)
+                    cellHeight = Mathf.Max(cellHeight, element.preferredHeight);
+            }
+            // Every cell takes the height of the longest text, so the grid stays even and nothing is cut off.
+            grid.GetComponent<GridLayoutGroup>().cellSize = new Vector2(cellWidth, cellHeight);
+            var gridHeight = rows * cellHeight + (rows - 1) * 12f;
+            MenuBuilder.AddLayout(grid, gridHeight);
+            b.Paragraph(column, "Holy pistol (ghost scenes): trigger fires, B or Y ejects the magazine.", b.Theme.captionSize, b.Theme.mutedText, 40f, TextAlignmentOptions.Center);
             context.Navigator.Register(page);
             return page;
         }
@@ -49,7 +64,7 @@ namespace HouseOfGhosts.Menu
             var b = context.Builder;
             var theme = b.Theme;
             var credits = Resources.Load<MenuCredits>(MenuCredits.ResourcePath);
-            var page = b.Page(context.PagesRoot, CreditsId, "CREDITS", credits != null ? credits.teamName : "", onBack);
+            var page = b.Page(context.PagesRoot, CreditsId, "Credits", credits != null ? credits.teamName : "", onBack);
             var column = MenuBuilder.ColumnOf(page);
             column.GetComponent<VerticalLayoutGroup>().spacing = 6f;
 
@@ -78,6 +93,10 @@ namespace HouseOfGhosts.Menu
                     role.rectTransform.anchorMax = new Vector2(1f, 1f);
                     role.rectTransform.offsetMin = Vector2.zero;
                     role.rectTransform.offsetMax = Vector2.zero;
+                    // The row grows with its text (Large Text, long role descriptions) instead of cutting it off.
+                    var roleWidth = b.ContentWidth * 0.52f;
+                    var needed = role.GetPreferredValues(role.text, roleWidth, 0f).y + 8f;
+                    MenuBuilder.AddLayout(row, Mathf.Max(b.Scaled(62f), Mathf.Ceil(needed)));
                 }
             }
 

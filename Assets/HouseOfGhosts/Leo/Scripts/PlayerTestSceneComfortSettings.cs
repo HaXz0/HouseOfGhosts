@@ -61,6 +61,8 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
 
     bool m_MenuVisible;
     bool m_IsCalibrating;
+    bool m_LocomotionLocked;
+    WristCardHover m_Hover;
     bool m_HideTimerStarted;
     float m_HideTimer;
 
@@ -131,6 +133,8 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
         if (HouseOfGhosts.Menu.GamePause.IsPaused)
             return;
 
+        UpdateLocomotionLock();
+
         if (m_IsCalibrating && m_CalibrationStatusObject != null && m_PlayerCamera != null)
             PlaceCalibrationStatusInFrontOfPlayer();
 
@@ -199,7 +203,8 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
             m_CanvasGroup.blocksRaycasts = false;
         }
         m_MenuVisible = false;
-        RestoreLocomotionProviders();
+        m_Hover?.Clear();
+        ReleaseLocomotionLock();
     }
 
     void OnDestroy()
@@ -209,7 +214,7 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
         if (m_CalibrationStatusObject != null)
             Destroy(m_CalibrationStatusObject);
 
-        RestoreLocomotionProviders();
+        ReleaseLocomotionLock();
     }
 
     void ApplySettings()
@@ -273,10 +278,22 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
         canvasScaler.dynamicPixelsPerUnit = 10f;
 
         var panel = CreateImage("Panel", m_CanvasRect, Vector2.zero, new Vector2(480f, 660f), k_PanelColor);
-        panel.raycastTarget = false;
+        // The panel catches the pointer so the card knows when someone is actually using it (see UpdateLocomotionLock).
+        panel.raycastTarget = true;
+        m_Hover = canvasObject.AddComponent<WristCardHover>();
         m_MainPage = CreateMenuPage("Movement Settings");
         m_MenuContent = m_MainPage.GetComponent<RectTransform>();
-        CreateText("Title", "FIELD SETTINGS", new Vector2(-72f, 305f), new Vector2(285f, 44f), 27, TextAnchor.MiddleCenter, FontStyle.Bold);
+        var pause = HouseOfGhosts.Menu.PauseMenuController.Instance;
+        if (pause != null)
+        {
+            // Everything else (audio, accessibility, wrist pose, first-time setup) lives in the shared settings menu.
+            CreateText("Title", "QUICK SETTINGS", new Vector2(-12f, 305f), new Vector2(170f, 44f), 22, TextAnchor.MiddleCenter, FontStyle.Bold);
+            CreateButton("Open All Settings", "ALL", new Vector2(-175f, 305f), new Vector2(90f, 40f), OpenSharedSettings);
+        }
+        else
+        {
+            CreateText("Title", "QUICK SETTINGS", new Vector2(-72f, 305f), new Vector2(285f, 44f), 25, TextAnchor.MiddleCenter, FontStyle.Bold);
+        }
         CreateButton("Open Height Settings", "CALIBRATE", new Vector2(158f, 305f), new Vector2(174f, 40f), () => SetArmPage(true));
         CreateText("Movement Label", "MOVEMENT", new Vector2(-190f, 255f), new Vector2(400f, 28f), 19, TextAnchor.MiddleLeft, FontStyle.Bold);
         m_TeleportButton = CreateButton("Teleport", "TELEPORT", new Vector2(-108f, 215f), new Vector2(208f, 44f), () => SetMovementMode(false));
@@ -351,6 +368,15 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
         UpdateControlStates();
         UpdateValueLabels();
         SetMenuVisible(false);
+    }
+
+    void OpenSharedSettings()
+    {
+        var pause = HouseOfGhosts.Menu.PauseMenuController.Instance;
+        if (pause == null)
+            return;
+        SetMenuVisible(false);
+        pause.OpenSettings();
     }
 
     void SetMovementMode(bool smooth)
@@ -643,23 +669,52 @@ public class PlayerTestSceneComfortSettings : MonoBehaviour
         m_CanvasGroup.interactable = visible;
         m_CanvasGroup.blocksRaycasts = visible;
 
-        if (!m_IsCalibrating)
-        {
-            if (visible)
-                SuppressLocomotionProviders();
-            else
-                RestoreLocomotionProviders();
-        }
+        if (!visible)
+            m_Hover?.Clear();
+        UpdateLocomotionLock();
+    }
+
+    // Movement used to stop the moment the card appeared, so a glance at the watch froze the player. It now stops
+    // only while a pointer is actually on the card (deliberate use) or while height calibration runs.
+    void UpdateLocomotionLock()
+    {
+        var wanted = m_IsCalibrating || (m_MenuVisible && m_Hover != null && m_Hover.IsHovered);
+        if (wanted == m_LocomotionLocked || m_Rig == null)
+            return;
+        m_LocomotionLocked = wanted;
+        if (wanted)
+            m_Rig.SuppressLocomotion(this);
+        else
+            m_Rig.RestoreLocomotion(this);
     }
 
     void SuppressLocomotionProviders()
     {
-        m_Rig?.SuppressLocomotion();
+        UpdateLocomotionLock();
     }
 
     void RestoreLocomotionProviders()
     {
-        m_Rig?.RestoreLocomotion();
+        UpdateLocomotionLock();
+    }
+
+    void ReleaseLocomotionLock()
+    {
+        if (!m_LocomotionLocked || m_Rig == null)
+            return;
+        m_LocomotionLocked = false;
+        m_Rig.RestoreLocomotion(this);
+    }
+
+    /// <summary>Counts the pointers that are on the wrist card (either hand).</summary>
+    sealed class WristCardHover : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
+    {
+        readonly System.Collections.Generic.HashSet<int> m_Pointers = new System.Collections.Generic.HashSet<int>();
+        public bool IsHovered => m_Pointers.Count > 0;
+        public void OnPointerEnter(PointerEventData eventData) => m_Pointers.Add(eventData.pointerId);
+        public void OnPointerExit(PointerEventData eventData) => m_Pointers.Remove(eventData.pointerId);
+        public void Clear() => m_Pointers.Clear();
+        void OnDisable() => m_Pointers.Clear();
     }
 
     void UpdateControlStates()

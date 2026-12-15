@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -47,7 +48,10 @@ namespace HouseOfGhosts.Menu
         public event Action<MenuButton> Unhovered;
 
         bool m_IsOn;
-        bool m_Hovered;
+        // Every pointer (left ray, right ray, mouse) that is over this button. With two controllers pointing, one
+        // leaving no longer clears the hover while the other is still on it.
+        readonly HashSet<int> m_Pointers = new HashSet<int>();
+        bool m_Hovered => m_Pointers.Count > 0;
         float m_LastClickTime = -1f;
         Coroutine m_Tween;
         MenuTheme m_Theme;
@@ -130,7 +134,7 @@ namespace HouseOfGhosts.Menu
         protected override void OnEnable()
         {
             base.OnEnable();
-            m_Hovered = false;
+            m_Pointers.Clear();
             Refresh(true);
         }
 
@@ -141,7 +145,7 @@ namespace HouseOfGhosts.Menu
                 StopCoroutine(m_Tween);
                 m_Tween = null;
             }
-            m_Hovered = false;
+            m_Pointers.Clear();
             transform.localScale = Vector3.one;
             base.OnDisable();
         }
@@ -149,21 +153,31 @@ namespace HouseOfGhosts.Menu
         public override void OnPointerEnter(PointerEventData eventData)
         {
             base.OnPointerEnter(eventData);
+            var first = m_Pointers.Count == 0;
+            m_Pointers.Add(eventData.pointerId);
             if (!IsInteractable())
             {
-                Hovered?.Invoke(this);
+                if (first)
+                    Hovered?.Invoke(this);
                 return;
             }
-            m_Hovered = true;
-            MenuFeedback.Play(MenuSound.Hover, eventData, MenuHaptic.Hover);
-            Hovered?.Invoke(this);
+            // Haptic on the pointing hand every time a hand arrives; sound only when the button lights up.
+            if (first)
+                MenuFeedback.Play(MenuSound.Hover, eventData, MenuHaptic.Hover);
+            else
+                MenuFeedback.Haptic(eventData, MenuHaptic.Hover);
+            if (first)
+                Hovered?.Invoke(this);
+            Refresh(false);
         }
 
         public override void OnPointerExit(PointerEventData eventData)
         {
             base.OnPointerExit(eventData);
-            m_Hovered = false;
+            if (!m_Pointers.Remove(eventData.pointerId) || m_Pointers.Count > 0)
+                return;
             Unhovered?.Invoke(this);
+            Refresh(false);
         }
 
         public void OnPointerClick(PointerEventData eventData)
@@ -230,11 +244,13 @@ namespace HouseOfGhosts.Menu
             if (style == MenuButtonStyle.Danger && interactableNow)
                 textColor = hovered ? theme.ivory : Color.Lerp(theme.ivory, theme.danger, 0.45f);
             var iconColor = interactableNow ? (hovered || m_IsOn || style == MenuButtonStyle.Primary ? theme.antiqueGold : Color.Lerp(theme.antiqueGold, theme.mutedText, 0.4f)) : theme.TextDisabled;
-            var outlineAlpha = !interactableNow ? 0.12f : m_IsOn ? 0.95f : hovered ? 0.8f : style == MenuButtonStyle.Primary ? 0.6f : 0.18f;
-            var accentAlpha = interactableNow && (hovered || m_IsOn) ? 1f : 0f;
-            var glowAlpha = interactableNow && (hovered || style == MenuButtonStyle.Primary) ? (hovered ? 0.22f : 0.08f) : 0f;
+            // One focus change (lighter wood + brass bar on the left), one press change (slightly smaller), a brass
+            // outline only for the main action and selected options. Disabled buttons are dimmed and say why in the hint.
+            var outlineAlpha = !interactableNow ? 0f : m_IsOn ? 0.9f : style == MenuButtonStyle.Primary ? (hovered ? 0.9f : 0.55f) : style == MenuButtonStyle.Segment || style == MenuButtonStyle.Icon ? 0.16f : 0f;
+            var accentAlpha = interactableNow && (hovered || m_IsOn) && style != MenuButtonStyle.Segment && style != MenuButtonStyle.Icon ? 1f : 0f;
+            var glowAlpha = 0f;
             var reduceMotion = MenuSettings.ReduceMotion;
-            var scale = reduceMotion || !interactableNow ? 1f : pressed ? theme.pressedScale : hovered && style != MenuButtonStyle.Segment ? theme.hoverScale : 1f;
+            var scale = reduceMotion || !interactableNow ? 1f : pressed ? theme.pressedScale : 1f;
 
             if (instant || !isActiveAndEnabled || !gameObject.activeInHierarchy)
             {

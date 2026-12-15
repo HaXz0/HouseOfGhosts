@@ -243,6 +243,9 @@ public sealed class FlashlightController : MonoBehaviour
 
     void OnModePressed(InputAction.CallbackContext context)
     {
+        // A/X does nothing while the game is paused (or just resumed): the pause menu owns the controllers then.
+        if (HouseOfGhosts.Menu.GamePause.InteractionLocked)
+            return;
         if (IsPressedByHoldingHand(context.control.device))
             SetUvMode(!m_IsUvMode);
     }

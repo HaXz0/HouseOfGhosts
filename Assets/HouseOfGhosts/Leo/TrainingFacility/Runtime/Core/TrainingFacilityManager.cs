@@ -16,7 +16,7 @@ namespace HouseOfGhosts.Training
     /// It polls twice a second; it never searches the scene at runtime.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class TrainingFacilityManager : MonoBehaviour
+    public sealed class TrainingFacilityManager : MonoBehaviour, IPauseContext
     {
         public TutorialModuleController[] modules = Array.Empty<TutorialModuleController>();
         public RangeController range;
@@ -52,6 +52,8 @@ namespace HouseOfGhosts.Training
         void Awake()
         {
             Instance = this;
+            // The pause menu shows which module and step the player is on, and offers "Resume training".
+            PauseMenuController.Context = this;
             TrainingPlayer.Forget();
             m_Mode = (TrainingMode)Mathf.Clamp(TrainingPrefs.GetInt(k_ModeKey, 0), 0, 1);
         }
@@ -60,6 +62,29 @@ namespace HouseOfGhosts.Training
         {
             if (Instance == this)
                 Instance = null;
+            if (ReferenceEquals(PauseMenuController.Context, this))
+                PauseMenuController.Context = null;
+        }
+
+        string IPauseContext.PauseTitle => "Training paused";
+        string IPauseContext.ResumeLabel => "Resume training";
+
+        string IPauseContext.PauseDetail
+        {
+            get
+            {
+                for (var index = 0; index < modules.Length; index++)
+                {
+                    var module = modules[index];
+                    if (module == null || module.RunState != TutorialModuleController.ModuleRunState.Active || module.definition == null)
+                        continue;
+                    var step = module.CurrentDefinition;
+                    return step != null
+                        ? $"{module.definition.displayName}: {step.title}"
+                        : module.definition.displayName;
+                }
+                return m_Mode == TrainingMode.FreePractice ? "Free practice" : "Nothing moves until you resume.";
+            }
         }
 
         void Update()
@@ -159,10 +184,12 @@ namespace HouseOfGhosts.Training
         /// <summary>Clears the training record (not the range personal bests) and stops running modules.</summary>
         public void ResetTrainingRecord()
         {
+            // Every module goes back to Idle whatever its state (finished and skipped runs used to stay on screen),
+            // with its watchers and highlight cleared. ResetAll then raises RecordReset, which hides the certificate.
             for (var index = 0; index < modules.Length; index++)
             {
                 if (modules[index] != null)
-                    modules[index].StopModule();
+                    modules[index].ClearRun();
             }
             TrainingProgressService.ResetAll();
         }
@@ -187,9 +214,9 @@ namespace HouseOfGhosts.Training
         /// <summary>Opens the game's own pause menu (settings live there). Does nothing when the scene has none.</summary>
         public void OpenSettings()
         {
-            var pause = FindFirstObjectByType<PauseMenuController>(FindObjectsInactive.Include);
+            var pause = PauseMenuController.Instance;
             if (pause != null)
-                pause.Open();
+                pause.OpenSettings();
             else
                 LastError = "The pause menu is not available in this scene. Press the left controller's menu button in a registered scene.";
         }
@@ -200,8 +227,11 @@ namespace HouseOfGhosts.Training
             StopEverything();
             var catalog = SceneCatalog.Load();
             var scene = catalog != null && !string.IsNullOrEmpty(catalog.mainMenuScene) ? catalog.mainMenuScene : "MainMenu";
+            if (SceneTransitionService.Busy)
+                return; // Already on the way out; a second press does nothing.
             var service = SceneTransitionService.Instance;
-            if (service == null || !service.TryLoad(scene, null, message => LastError = message, "LEAVING"))
+            LastError = null;
+            if (service == null || !service.TryLoad(scene, null, message => LastError = message, "Leaving"))
             {
                 if (string.IsNullOrEmpty(LastError))
                     LastError = $"'{scene}' could not be loaded.";

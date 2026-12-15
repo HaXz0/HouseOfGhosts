@@ -12,40 +12,44 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a69ee7033fef4b9eb4c2709b144d7c2e, type: 3}
   m_Name: SceneCatalog
   m_EditorClassIdentifier: 
-  hideDevelopmentScenesInRelease: 0
+  hideDevelopmentScenesInRelease: 1
   mainMenuScene: MainMenu
   entries:
   - sceneName: PlayerTestScene
-    displayName: Player Test Range
-    description: 'Development range: try walking, teleporting, grabbing physics props,
-      the flashlight and the belt.'
+    scenePath: Assets/HouseOfGhosts/Scenes/LeoScenes/PlayerTestScene.unity
+    purpose: 3
+    displayName: Player test range
+    description: Walking, teleporting, grabbing physics props, the flashlight and
+      the belt.
     thumbnail: {fileID: 0}
     difficulty: 
     available: 1
     developmentOnly: 1
     sortOrder: 10
     pauseMenu: 1
-    note: 'Development scene (Leo). Pause menu: left controller menu button.'
+    note: 'Owner: Leo.'
   - sceneName: KhamidPlayground
-    displayName: Ghost Playground
-    description: 'Development arena for the ghost: hiding spots, rounds, the danger
-      meter and the holy pistol.'
+    scenePath: Assets/HouseOfGhosts/Scenes/KhamidScenes/KhamidPlayground.unity
+    purpose: 3
+    displayName: Ghost playground
+    description: 'The ghost arena: hiding spots, rounds, the danger meter and the
+      holy pistol.'
     thumbnail: {fileID: 0}
     difficulty: 
     available: 1
     developmentOnly: 1
     sortOrder: 20
     pauseMenu: 0
-    note: Development scene (Khamid). The pause menu is off here until Khamid agrees.
+    note: 'Owner: Khamid. The pause menu stays off here until Khamid agrees.'
   - sceneName: TrainingFacility
-    displayName: Training Facility
-    description: 'Optional training: movement, your equipment, the shooting range,
-      a ghost laboratory and a practice investigation.'
+    scenePath: Assets/HouseOfGhosts/Scenes/LeoScenes/TrainingFacility.unity
+    purpose: 2
+    displayName: Training
+    description: Learn to move, use your equipment and practise a short investigation.
     thumbnail: {fileID: 0}
-    difficulty: Tutorial
+    difficulty: 
     available: 1
     developmentOnly: 0
     sortOrder: 5
     pauseMenu: 1
-    note: Training Facility (Leo). Needs to be in the Build Profiles scene list before
-      it can be loaded from the menu.
+    note: 'Owner: Leo.'

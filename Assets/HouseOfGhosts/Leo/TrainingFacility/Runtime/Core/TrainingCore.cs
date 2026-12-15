@@ -58,6 +58,8 @@ namespace HouseOfGhosts.Training
         public static void SetFloat(string name, float value) => PlayerPrefs.SetFloat(Key(name), value);
         public static bool GetBool(string name, bool fallback = false) => PlayerPrefs.GetInt(Key(name), fallback ? 1 : 0) != 0;
         public static void SetBool(string name, bool value) => PlayerPrefs.SetInt(Key(name), value ? 1 : 0);
+        public static string GetString(string name, string fallback = "") => PlayerPrefs.GetString(Key(name), fallback);
+        public static void SetString(string name, string value) => PlayerPrefs.SetString(Key(name), value ?? string.Empty);
         public static bool Has(string name) => PlayerPrefs.HasKey(Key(name));
         public static void Delete(string name) => PlayerPrefs.DeleteKey(Key(name));
         public static void Save() => PlayerPrefs.Save();
